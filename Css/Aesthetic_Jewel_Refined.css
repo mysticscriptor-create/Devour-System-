@@ -1,0 +1,625 @@
+/* ============================================================================
+   AESTHETIC JEWEL — REFINED
+   Replacement for: Aesthetic (jwel) Headers.css
+
+   Design goals
+   - Preserve the emerald / sapphire / amethyst / copper / teal identity.
+   - Make heading hierarchy progressively quieter from H1 to H6.
+   - Improve long-form reading: paragraphs, lists, links, code, callouts, images.
+   - Make tables readable on narrow screens without forcing every cell to nowrap.
+   - Make the Outline compact, legible and touch-friendly.
+   - Style Reading View and CodeMirror 6 editing separately.
+   - Keep fold controls visible without using viewport-width positioning hacks.
+
+   Notes
+   - This snippet does not create new navigation or modify Markdown content.
+   - Right-edge fold controls in mobile Live Preview are handled by the optional
+     Bullet plugin setting, not by a fragile CSS gutter-positioning hack.
+   ============================================================================ */
+
+/* -------------------------------------------------------------------------- */
+/* 1. JEWEL DESIGN TOKENS                                                     */
+/* -------------------------------------------------------------------------- */
+
+:root {
+  --jewel-h1: #1b5e20;       /* Emerald */
+  --jewel-h2: #0d47a1;       /* Sapphire */
+  --jewel-h3: #6a1b9a;       /* Amethyst */
+  --jewel-h4: #bf360c;       /* Copper */
+  --jewel-h5: #00695c;       /* Teal */
+  --jewel-h6: #586574;       /* Slate */
+
+  --jewel-h1-bg: rgba(27, 94, 32, 0.085);
+  --jewel-h2-bg: rgba(13, 71, 161, 0.075);
+  --jewel-h3-bg: rgba(106, 27, 154, 0.055);
+  --jewel-h4-bg: rgba(191, 54, 12, 0.045);
+  --jewel-h5-bg: rgba(0, 105, 92, 0.045);
+
+  --jewel-link: #236f9e;
+  --jewel-link-hover: #0d47a1;
+  --jewel-outline-active: rgba(13, 71, 161, 0.10);
+  --jewel-heading-radius: 8px;
+  --jewel-control-radius: 999px;
+  --jewel-soft-shadow: 0 2px 8px rgba(0, 0, 0, 0.075);
+  --jewel-border: var(--background-modifier-border);
+  --jewel-surface: var(--background-secondary);
+  --jewel-muted: var(--text-muted);
+}
+
+.theme-dark {
+  --jewel-h1: #81c995;
+  --jewel-h2: #82b4f0;
+  --jewel-h3: #c5a2f5;
+  --jewel-h4: #f0a17f;
+  --jewel-h5: #75c9b7;
+  --jewel-h6: #aeb8c5;
+
+  --jewel-h1-bg: rgba(129, 201, 149, 0.105);
+  --jewel-h2-bg: rgba(130, 180, 240, 0.105);
+  --jewel-h3-bg: rgba(197, 162, 245, 0.095);
+  --jewel-h4-bg: rgba(240, 161, 127, 0.085);
+  --jewel-h5-bg: rgba(117, 201, 183, 0.085);
+
+  --jewel-link: #8fc7ee;
+  --jewel-link-hover: #b5d9fa;
+  --jewel-outline-active: rgba(130, 180, 240, 0.13);
+  --jewel-soft-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
+}
+
+/* -------------------------------------------------------------------------- */
+/* 2. READING VIEW — HEADING HIERARCHY                                        */
+/* -------------------------------------------------------------------------- */
+
+.markdown-rendered :is(h1, h2, h3, h4, h5, h6) {
+  position: relative;
+  line-height: 1.3;
+  scroll-margin-top: 5rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+/* H1 — document-level division; the strongest heading treatment. */
+.markdown-rendered h1 {
+  color: var(--jewel-h1);
+  background: var(--jewel-h1-bg);
+  border-inline-start: 5px solid var(--jewel-h1);
+  border-radius: var(--jewel-heading-radius);
+  padding: 0.58em 0.78em;
+  margin-block: 1.65em 0.85em;
+  font-size: 1.8em;
+  letter-spacing: -0.018em;
+  box-shadow: none;
+}
+
+.markdown-rendered > h1:first-child {
+  margin-block-start: 0.35em;
+}
+
+/* H2 — major sections; visually distinct, but less prominent than H1. */
+.markdown-rendered h2 {
+  color: var(--jewel-h2);
+  background: var(--jewel-h2-bg);
+  border-inline-start: 4px solid var(--jewel-h2);
+  border-radius: 6px;
+  padding: 0.42em 0.68em;
+  margin-block: 1.55em 0.7em;
+  font-size: 1.48em;
+  letter-spacing: -0.012em;
+  box-shadow: none;
+}
+
+/* H3 — subsections; restrained colour, no large card. */
+.markdown-rendered h3 {
+  color: var(--jewel-h3);
+  border-inline-start: 3px solid var(--jewel-h3);
+  padding-inline-start: 0.58em;
+  margin-block: 1.35em 0.58em;
+  font-size: 1.23em;
+}
+
+/* H4 — compact heading with a fine lower divider. */
+.markdown-rendered h4 {
+  color: var(--jewel-h4);
+  border-bottom: 1px solid color-mix(in srgb, var(--jewel-h4) 35%, transparent);
+  padding-bottom: 0.22em;
+  margin-block: 1.15em 0.48em;
+  font-size: 1.08em;
+  font-weight: 650;
+}
+
+/* H5 — small thematic label. */
+.markdown-rendered h5 {
+  color: var(--jewel-h5);
+  margin-block: 1em 0.38em;
+  font-size: 1em;
+  font-weight: 700;
+}
+
+/* H6 — understated tertiary label. */
+.markdown-rendered h6 {
+  color: var(--jewel-h6);
+  margin-block: 0.9em 0.32em;
+  font-size: 0.92em;
+  font-weight: 700;
+  letter-spacing: 0.025em;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 3. READING VIEW — FOLD CONTROLS                                            */
+/* -------------------------------------------------------------------------- */
+
+/* Reserve room so the right-side Reading View control never covers the title. */
+.markdown-rendered :is(h1, h2, h3, h4, h5, h6) {
+  padding-inline-end: 2.65rem;
+}
+
+.markdown-rendered .heading-collapse-indicator {
+  position: absolute;
+  inset-inline-end: 0.32rem;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.85rem;
+  height: 1.85rem;
+  min-width: 1.85rem;
+  min-height: 1.85rem;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--jewel-control-radius);
+  background: var(--background-primary-alt);
+  color: var(--text-muted);
+  opacity: 0.9;
+  transition: background-color 120ms ease, color 120ms ease, opacity 120ms ease;
+}
+
+.markdown-rendered .heading-collapse-indicator:hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+  opacity: 1;
+}
+
+.markdown-rendered .heading-collapse-indicator svg {
+  width: 0.9rem;
+  height: 0.9rem;
+  stroke-width: 2.2;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 4. LIVE PREVIEW / SOURCE — CODEMIRROR 6 HEADINGS                           */
+/* -------------------------------------------------------------------------- */
+
+/* Keep editor-specific styling separate from rendered HTML headings.         */
+.markdown-source-view.mod-cm6 .cm-line:is(
+  .HyperMD-header-1,
+  .HyperMD-header-2,
+  .HyperMD-header-3,
+  .HyperMD-header-4,
+  .HyperMD-header-5,
+  .HyperMD-header-6
+) {
+  line-height: 1.38;
+  border-radius: 5px;
+  padding-block: 0.08em;
+  padding-inline-start: 0.48em;
+  margin-block: 0.12em;
+}
+
+.markdown-source-view.mod-cm6 .cm-line.HyperMD-header-1 {
+  background: var(--jewel-h1-bg);
+  border-inline-start: 4px solid var(--jewel-h1);
+}
+
+.markdown-source-view.mod-cm6 .cm-line.HyperMD-header-2 {
+  background: var(--jewel-h2-bg);
+  border-inline-start: 4px solid var(--jewel-h2);
+}
+
+.markdown-source-view.mod-cm6 .cm-line.HyperMD-header-3 {
+  background: var(--jewel-h3-bg);
+  border-inline-start: 3px solid var(--jewel-h3);
+}
+
+.markdown-source-view.mod-cm6 .cm-line.HyperMD-header-4 {
+  border-inline-start: 2px solid var(--jewel-h4);
+}
+
+.markdown-source-view.mod-cm6 .cm-line.HyperMD-header-5 {
+  border-inline-start: 2px solid var(--jewel-h5);
+}
+
+.markdown-source-view.mod-cm6 .cm-line.HyperMD-header-6 {
+  border-inline-start: 2px solid var(--jewel-h6);
+}
+
+/* Heading text colours and hierarchy in the editor. */
+.markdown-source-view.mod-cm6 .cm-header-1 {
+  color: var(--jewel-h1);
+  font-size: 1.55em;
+  font-weight: 750;
+}
+
+.markdown-source-view.mod-cm6 .cm-header-2 {
+  color: var(--jewel-h2);
+  font-size: 1.32em;
+  font-weight: 720;
+}
+
+.markdown-source-view.mod-cm6 .cm-header-3 {
+  color: var(--jewel-h3);
+  font-size: 1.16em;
+  font-weight: 700;
+}
+
+.markdown-source-view.mod-cm6 .cm-header-4 {
+  color: var(--jewel-h4);
+  font-weight: 680;
+}
+
+.markdown-source-view.mod-cm6 .cm-header-5 {
+  color: var(--jewel-h5);
+  font-weight: 700;
+}
+
+.markdown-source-view.mod-cm6 .cm-header-6 {
+  color: var(--jewel-h6);
+  font-weight: 700;
+}
+
+/* Markdown heading markers remain visible but quieter while editing. */
+.markdown-source-view.mod-cm6 .cm-formatting-header {
+  opacity: 0.58;
+  font-weight: 500;
+}
+
+/* A very subtle active-line cue; preserve the theme's selection treatment. */
+.markdown-source-view.mod-cm6 .cm-activeLine {
+  background-color: color-mix(in srgb, var(--interactive-accent) 4%, transparent);
+}
+
+/* Keep native editor fold controls visible. Do not reposition the gutter here. */
+.markdown-source-view.mod-cm6 .cm-fold-indicator .collapse-indicator {
+  opacity: 1;
+  visibility: visible;
+}
+
+.markdown-source-view.mod-cm6 .cm-fold-indicator .collapse-indicator svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 5. BODY TYPOGRAPHY — READING VIEW                                          */
+/* -------------------------------------------------------------------------- */
+
+.markdown-rendered {
+  line-height: 1.68;
+}
+
+.markdown-rendered p {
+  line-height: 1.68;
+  margin-block: 0.62em 0.92em;
+}
+
+.markdown-rendered :is(ul, ol) {
+  padding-inline-start: 1.55em;
+  margin-block: 0.62em 0.9em;
+}
+
+.markdown-rendered li {
+  margin-block: 0.2em;
+  line-height: 1.62;
+}
+
+.markdown-rendered li > p {
+  margin-block: 0.25em;
+}
+
+.markdown-rendered li > :is(ul, ol) {
+  margin-block: 0.28em 0.42em;
+}
+
+.markdown-rendered strong {
+  font-weight: 720;
+}
+
+.markdown-rendered em {
+  color: var(--text-normal);
+}
+
+.markdown-rendered hr {
+  border: 0;
+  border-top: 1px solid var(--background-modifier-border);
+  margin-block: 1.7em;
+}
+
+/* Internal and external links stay recognisable without becoming neon accents. */
+.markdown-rendered a.internal-link,
+.markdown-rendered a.internal-link.is-unresolved {
+  color: var(--jewel-link);
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 0.16em;
+  text-decoration-thickness: 0.06em;
+}
+
+.markdown-rendered a.external-link {
+  color: var(--text-accent);
+  text-underline-offset: 0.16em;
+  text-decoration-thickness: 0.06em;
+}
+
+.markdown-rendered a:is(:hover, :focus-visible) {
+  color: var(--jewel-link-hover);
+}
+
+/* -------------------------------------------------------------------------- */
+/* 6. QUOTES, CALLOUTS AND CODE                                               */
+/* -------------------------------------------------------------------------- */
+
+.markdown-rendered blockquote {
+  margin-inline: 0;
+  padding: 0.65em 0.95em;
+  border-inline-start: 3px solid var(--jewel-h3);
+  border-radius: 0 8px 8px 0;
+  background: var(--jewel-h3-bg);
+  color: var(--text-normal);
+}
+
+.markdown-rendered blockquote > :first-child {
+  margin-block-start: 0;
+}
+
+.markdown-rendered blockquote > :last-child {
+  margin-block-end: 0;
+}
+
+.markdown-rendered .callout {
+  border: 1px solid rgba(var(--callout-color), 0.28);
+  border-inline-start: 4px solid rgba(var(--callout-color), 0.8);
+  border-radius: 9px;
+  box-shadow: none;
+  background: rgba(var(--callout-color), 0.055);
+}
+
+.markdown-rendered .callout-title {
+  font-weight: 720;
+  letter-spacing: 0.01em;
+}
+
+.markdown-rendered :not(pre) > code {
+  padding: 0.12em 0.36em;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 5px;
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+
+.markdown-rendered pre {
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 0.9em 1em;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 9px;
+  box-shadow: none;
+  line-height: 1.55;
+}
+
+.markdown-rendered pre > code {
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 7. TABLES — RESPONSIVE AND READABLE                                        */
+/* -------------------------------------------------------------------------- */
+
+.markdown-rendered table {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 9px;
+  border-spacing: 0;
+  border-collapse: separate;
+  box-shadow: none;
+  white-space: normal;
+}
+
+.markdown-rendered table thead {
+  background: var(--background-secondary);
+}
+
+.markdown-rendered table :is(th, td) {
+  min-width: 4.5em;
+  max-width: 34rem;
+  padding: 0.52em 0.72em;
+  border-inline-end: 1px solid var(--background-modifier-border);
+  border-bottom: 1px solid var(--background-modifier-border);
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+  text-overflow: clip;
+}
+
+.markdown-rendered table th {
+  color: var(--text-normal);
+  font-weight: 720;
+  text-align: start;
+}
+
+.markdown-rendered table tbody tr:nth-child(even) {
+  background: var(--background-secondary);
+}
+
+.markdown-rendered table tr:last-child td {
+  border-bottom: 0;
+}
+
+.markdown-rendered table :is(th, td):last-child {
+  border-inline-end: 0;
+}
+
+.markdown-rendered table::-webkit-scrollbar {
+  height: 5px;
+}
+
+.markdown-rendered table::-webkit-scrollbar-thumb {
+  background: var(--jewel-h2);
+  border-radius: 999px;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 8. IMAGES                                                                  */
+/* -------------------------------------------------------------------------- */
+
+.markdown-rendered img {
+  max-width: 100%;
+  height: auto;
+  max-height: 72vh;
+  object-fit: contain;
+  border-radius: 9px;
+}
+
+.markdown-rendered figure {
+  margin-inline: 0;
+}
+
+.markdown-rendered figcaption {
+  color: var(--text-muted);
+  text-align: center;
+  font-size: 0.86em;
+  margin-top: 0.38em;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 9. OUTLINE — COMPACT, COLOUR-CODED AND TOUCH-FRIENDLY                      */
+/* -------------------------------------------------------------------------- */
+
+[data-type="outline"] .tree-item-self {
+  min-height: 2.15rem;
+  height: auto;
+  margin: 1px 4px;
+  padding: 0.36rem 0.48rem;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  box-shadow: none;
+  font-size: 0.9rem;
+  font-weight: 560;
+  line-height: 1.35;
+  transition: background-color 110ms ease, border-color 110ms ease;
+}
+
+[data-type="outline"] .tree-item-inner {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* H1 / top-level items */
+[data-type="outline"] .tree-item > .tree-item-self {
+  color: var(--jewel-h1);
+  background: var(--jewel-h1-bg);
+  font-weight: 700;
+}
+
+/* H2 */
+[data-type="outline"] .tree-item .tree-item > .tree-item-self {
+  color: var(--jewel-h2);
+  background: var(--jewel-h2-bg);
+}
+
+/* H3 */
+[data-type="outline"] .tree-item .tree-item .tree-item > .tree-item-self {
+  color: var(--jewel-h3);
+}
+
+/* H4 */
+[data-type="outline"] .tree-item .tree-item .tree-item .tree-item > .tree-item-self {
+  color: var(--jewel-h4);
+}
+
+/* H5 */
+[data-type="outline"] .tree-item .tree-item .tree-item .tree-item .tree-item > .tree-item-self {
+  color: var(--jewel-h5);
+}
+
+/* H6 and deeper */
+[data-type="outline"] .tree-item .tree-item .tree-item .tree-item .tree-item .tree-item > .tree-item-self {
+  color: var(--jewel-h6);
+}
+
+[data-type="outline"] .tree-item-self:hover {
+  background: var(--background-modifier-hover);
+  border-color: var(--background-modifier-border);
+}
+
+[data-type="outline"] .tree-item-self.is-active {
+  background: var(--jewel-outline-active);
+  border-color: color-mix(in srgb, currentColor 32%, transparent);
+  border-inline-start: 3px solid currentColor;
+  box-shadow: none;
+  font-weight: 720;
+}
+
+.theme-dark [data-type="outline"] .tree-item-self.is-active {
+  background: var(--jewel-outline-active);
+}
+
+/* -------------------------------------------------------------------------- */
+/* 10. MOBILE REFINEMENTS                                                     */
+/* -------------------------------------------------------------------------- */
+
+@media (max-width: 600px) {
+  .markdown-rendered h1 {
+    font-size: 1.58em;
+    padding: 0.52em 0.7em;
+    margin-block: 1.35em 0.72em;
+  }
+
+  .markdown-rendered h2 {
+    font-size: 1.32em;
+    padding: 0.38em 0.58em;
+    margin-block: 1.28em 0.62em;
+  }
+
+  .markdown-rendered h3 {
+    font-size: 1.14em;
+    margin-block: 1.12em 0.48em;
+  }
+
+  .markdown-rendered p,
+  .markdown-rendered li {
+    line-height: 1.65;
+  }
+
+  .markdown-rendered :is(h1, h2, h3, h4, h5, h6) {
+    padding-inline-end: 2.45rem;
+  }
+
+  .markdown-rendered .heading-collapse-indicator {
+    width: 1.9rem;
+    height: 1.9rem;
+    min-width: 1.9rem;
+    min-height: 1.9rem;
+  }
+
+  [data-type="outline"] .tree-item-self {
+    min-height: 2.35rem;
+    padding: 0.42rem 0.48rem;
+    font-size: 0.92rem;
+  }
+
+  .markdown-rendered table :is(th, td) {
+    padding: 0.48em 0.6em;
+  }
+}
+
+/* Respect users who disable motion at the operating-system level. */
+@media (prefers-reduced-motion: reduce) {
+  [data-type="outline"] .tree-item-self,
+  .markdown-rendered .heading-collapse-indicator {
+    transition: none;
+  }
+}
