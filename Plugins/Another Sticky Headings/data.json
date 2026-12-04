@@ -7,5 +7,6 @@
   "autoShowFileName": true,
   "showInStatusBar": false,
   "boundaryOffset": "0px",
-  "preserveHeadingStyle": true
+  "preserveHeadingStyle": true,
+  "numberIndicators": true
 }
