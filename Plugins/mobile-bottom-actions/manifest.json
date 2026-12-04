@@ -1,0 +1,9 @@
+{
+  "id": "mobile-bottom-actions",
+  "name": "Mobile Bottom Actions",
+  "version": "1.0.0",
+  "minAppVersion": "1.11.0",
+  "description": "Mirrors active note view actions (settings, reading/editing toggle, and more options) into the mobile bottom navigation bar.",
+  "author": "Custom Vault",
+  "isDesktopOnly": false
+}

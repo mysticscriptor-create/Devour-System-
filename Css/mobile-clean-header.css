@@ -1,0 +1,116 @@
+/* ============================================================================
+   Obsidian Mobile: Clean Top Header & Bottom Toolbar Actions
+   Pairs with the "Mobile Bottom Actions" companion plugin.
+   - Collapses top .view-header off-flow so sticky headings sit unobstructed
+     at the top while keeping .view-actions mounted for live button mirroring.
+   - Hides the top-left sidebar toggle button on notes.
+   - Hides Back & Forward arrows in the main bottom navbar to make room for
+     the mirrored active-note buttons (Settings, Reading/Edit, More Options).
+   - Preserves full-page-db views (Css/full_page.css) and left drawer navbar
+     customizations (Css/1 remove nav.css).
+   ============================================================================ */
+
+/* 1. Collapse top .view-header off-flow on normal mobile notes (keep DOM live) */
+body.is-mobile .workspace-split.mod-root .workspace-leaf:not(:has(.full-page-db)) .view-header {
+  position: fixed !important;
+  top: -9999px !important;
+  left: -9999px !important;
+  width: 1px !important;
+  height: 1px !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  overflow: hidden !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Remove any floating pill mask/gradient or space reserved for .view-header */
+body.is-mobile .workspace-split.mod-root .workspace-leaf:not(:has(.full-page-db)) {
+  --header-height: 0px;
+}
+
+/* 2. Explicitly hide the top-left sidebar toggle / back controls on mobile notes */
+body.is-mobile .workspace-split.mod-root .workspace-leaf:not(:has(.full-page-db)) .view-header-left,
+body.is-mobile .workspace-split.mod-root .workspace-leaf:not(:has(.full-page-db)) .sidebar-toggle-button.mod-left,
+body.is-mobile .workspace-split.mod-root .workspace-leaf:not(:has(.full-page-db)) .mobile-sidebar-toggle,
+body.is-mobile .workspace-split.mod-root > .sidebar-toggle-button.mod-left,
+body.is-mobile .workspace-split.mod-root > .mobile-sidebar-toggle {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+/* 3. Ensure sticky headings sit cleanly above note content and collapse icons */
+body.is-mobile .workspace-split.mod-root .workspace-leaf:not(:has(.full-page-db)) .sticky-headings-root {
+  z-index: 10;
+}
+
+/* 4. Hide Back & Forward arrows in the main mobile bottom navigation bar */
+body.is-mobile .mobile-navbar:not(.workspace-drawer .mobile-navbar) .mobile-navbar-action-back,
+body.is-mobile .mobile-navbar:not(.workspace-drawer .mobile-navbar) .mobile-navbar-action-forward,
+body.is-mobile .mobile-navbar:not(.workspace-drawer .mobile-navbar) .mobile-navbar-actions > [aria-label="Back"],
+body.is-mobile .mobile-navbar:not(.workspace-drawer .mobile-navbar) .mobile-navbar-actions > [aria-label="Forward"],
+body.is-mobile .mobile-navbar:not(.workspace-drawer .mobile-navbar) .mobile-navbar-actions > [aria-label="Navigate back"],
+body.is-mobile .mobile-navbar:not(.workspace-drawer .mobile-navbar) .mobile-navbar-actions > [aria-label="Navigate forward"] {
+  display: none !important;
+}
+
+/* 5. Balance bottom toolbar spacing for native + mirrored note actions */
+body.is-mobile .mobile-navbar:not(.workspace-drawer .mobile-navbar) .mobile-navbar-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  gap: 2px;
+  width: 100%;
+}
+
+body.is-mobile .mobile-navbar:not(.workspace-drawer .mobile-navbar) .mobile-navbar-action {
+  min-width: 36px;
+  min-height: 40px;
+  padding: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--clickable-icon-radius, 8px);
+}
+
+body.is-mobile .mobile-navbar:not(.workspace-drawer .mobile-navbar) .mba-mirrored-action {
+  position: relative;
+  color: var(--icon-color, var(--text-muted));
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body.is-mobile .mobile-navbar:not(.workspace-drawer .mobile-navbar) .mba-mirrored-action svg {
+  width: var(--icon-size, 18px);
+  height: var(--icon-size, 18px);
+  pointer-events: none;
+}
+
+body.is-mobile .mobile-navbar:not(.workspace-drawer .mobile-navbar) .mba-mirrored-action.is-active,
+body.is-mobile .mobile-navbar:not(.workspace-drawer .mobile-navbar) .mba-mirrored-action.mod-checked {
+  color: var(--interactive-accent);
+}
+
+body.is-mobile .mobile-navbar:not(.workspace-drawer .mobile-navbar) .mba-mirrored-action.is-disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+/* Subtle divider separating vault navigation controls from active-note actions */
+body.is-mobile .mobile-navbar:not(.workspace-drawer .mobile-navbar) .mobile-navbar-actions > :not(.mba-mirrored-action) + .mba-mirrored-action::before {
+  content: "";
+  position: absolute;
+  left: -2px;
+  top: 24%;
+  bottom: 24%;
+  width: 1px;
+  background-color: var(--background-modifier-border);
+  opacity: 0.7;
+  pointer-events: none;
+}
