@@ -30,9 +30,32 @@ body.is-mobile .workspace-split.mod-root .workspace-leaf:not(:has(.full-page-db)
   backdrop-filter: none !important;
 }
 
-/* Remove any floating pill mask/gradient or space reserved for .view-header */
+/* Remove any floating pill mask/top fade gradient or space reserved for .view-header */
 body.is-mobile .workspace-split.mod-root .workspace-leaf:not(:has(.full-page-db)) {
   --header-height: 0px;
+  --view-top-fade-mask: linear-gradient(#000, #000) !important;
+}
+
+body.is-mobile .workspace-split.mod-root .workspace-leaf:not(:has(.full-page-db)) .workspace-leaf-content,
+body.is-mobile .workspace-split.mod-root .workspace-leaf:not(:has(.full-page-db)) .view-content,
+body.is-mobile .workspace-split.mod-root .workspace-leaf:not(:has(.full-page-db)) .markdown-reading-view,
+body.is-mobile .workspace-split.mod-root .workspace-leaf:not(:has(.full-page-db)) .markdown-preview-view,
+body.is-mobile .workspace-split.mod-root .workspace-leaf:not(:has(.full-page-db)) .markdown-source-view,
+body.is-mobile .workspace-split.mod-root .workspace-leaf:not(:has(.full-page-db)) .cm-scroller {
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+}
+
+body.is-mobile .workspace-split.mod-root .workspace-leaf:not(:has(.full-page-db)) .workspace-leaf-content::before,
+body.is-mobile .workspace-split.mod-root .workspace-leaf:not(:has(.full-page-db)) .view-content::before,
+body.is-mobile .workspace-split.mod-root .workspace-leaf:not(:has(.full-page-db)) .markdown-reading-view::before,
+body.is-mobile .workspace-split.mod-root .workspace-leaf:not(:has(.full-page-db)) .markdown-preview-view::before,
+body.is-mobile .workspace-split.mod-root .workspace-leaf:not(:has(.full-page-db)) .markdown-source-view::before,
+body.is-mobile .workspace-split.mod-root .workspace-leaf:not(:has(.full-page-db)) .cm-scroller::before {
+  content: none !important;
+  display: none !important;
+  background: none !important;
+  background-image: none !important;
 }
 
 /* 2. Explicitly hide the top-left sidebar toggle / back controls on mobile notes */
@@ -45,9 +68,44 @@ body.is-mobile .workspace-split.mod-root > .mobile-sidebar-toggle {
   pointer-events: none !important;
 }
 
-/* 3. Ensure sticky headings sit cleanly above note content and collapse icons */
+/* 3. Sticky headings: sit cleanly below Android status-bar safe area with no white fade/gradient */
 body.is-mobile .workspace-split.mod-root .workspace-leaf:not(:has(.full-page-db)) .sticky-headings-root {
   z-index: 10;
+  padding-top: calc(
+    var(--sticky-header-verticle-offset, 0px) +
+    var(--safe-area-inset-top, env(safe-area-inset-top, 0px))
+  );
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+}
+
+body.is-mobile .workspace-split.mod-root .workspace-leaf:not(:has(.full-page-db)) .sticky-headings-root.sticky-headings-theme-float {
+  padding-top: calc(
+    var(--sticky-header-verticle-offset, 0px) +
+    var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) +
+    10px
+  );
+}
+
+body.is-mobile .workspace-split.mod-root .workspace-leaf:not(:has(.full-page-db)) .sticky-headings-root.sticky-headings-theme-flat:not(.sticky-headings-shadow),
+body.is-mobile .workspace-split.mod-root .workspace-leaf:not(:has(.full-page-db)) .sticky-headings-root.sticky-headings-theme-blur:not(.sticky-headings-shadow) {
+  background-color: var(--background-primary);
+  background-image: none;
+}
+
+body.is-mobile .workspace-split.mod-root .workspace-leaf:not(:has(.full-page-db)) .sticky-headings-theme-blur .sticky-headings-container {
+  background: var(--background-primary) !important;
+  background-image: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+body.is-mobile .workspace-split.mod-root .workspace-leaf:not(:has(.full-page-db)) .sticky-headings-theme-blur .sticky-headings-container::before,
+body.is-mobile .workspace-split.mod-root .workspace-leaf:not(:has(.full-page-db)) .sticky-headings-theme-blur .sticky-headings-container::after {
+  content: none !important;
+  display: none !important;
+  background: none !important;
+  background-image: none !important;
 }
 
 /* 4. Hide Back & Forward arrows in the main mobile bottom navigation bar */
