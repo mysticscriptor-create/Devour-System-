@@ -263,8 +263,8 @@ cssclasses:
                 perception: sysBoosted.perception * (1 + boost.perception/100),
                 energy:     sysBoosted.energy     * (1 + boost.energy/100)
             };
-            const totalSync = syncBoosted.power + syncBoosted.speed + syncBoosted.vitality + syncBoosted.perception + syncBoosted.energy;
-            return { base, syncAdded, syncBoosted, sysMods, sysBoosted, traitBoost: boost, final, combatRank: getRankInfo(totalSync).rank };
+            const totalFinal = final.power + final.speed + final.vitality + final.perception + final.energy;
+            return { base, syncAdded, syncBoosted, sysMods, sysBoosted, traitBoost: boost, final, combatRank: getRankInfo(totalFinal).rank };
         }
 
         return { name: formKey, active, effectiveActive, suppressed, stats: calcStats(effectiveActive) };
