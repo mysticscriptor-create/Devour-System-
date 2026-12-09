@@ -80,6 +80,8 @@ cssclasses:
     // --- 3. STATE ---
     let activeForm = "hybrid";
     let simDisabledTraits = null; // null = closed, Set = open
+    let expandedVitals = new Set();
+    let calcOpen = false;
 
     // --- 4. PER-FORM DATA EXTRACTION ---
     function extractFormData(s) {
@@ -342,64 +344,87 @@ AUTHORITY
         return txt;
     }
 
-    // --- 11. VITAL HTML COMPONENT ---
-    function buildVitalHTML(key, label, f, simF = null) {
+    // --- 11. VITAL HTML COMPONENT (Summary + Tap-to-Expand Math) ---
+    function buildVitalHTML(key, label, f, simF = null, maxFinal = 1) {
         const b = f.stats.base[key], fnl = f.stats.final[key];
         const rank = getRankInfo(fnl).rank, sAdd = f.stats.syncAdded[key];
         const tBst = f.stats.traitBoost[key], sMod = f.stats.sysMods[key];
+        const isExpanded = expandedVitals.has(key);
+        const meterPct = Math.max(6, Math.min(100, (fnl / Math.max(1, maxFinal)) * 100));
+
         let simDeltaHTML = "";
         if (simF) {
             const simFnl = simF.stats.final[key], delta = simFnl - fnl;
             if (Math.abs(delta) > 0.01) {
-                const color = delta < 0 ? "#ff4444" : "#22a62d", sign = delta > 0 ? "+" : "";
-                simDeltaHTML = `<span style="color:${color};font-size:0.8em;margin-left:6px;">${sign}${delta.toFixed(1)} → <b>${getRankInfo(simFnl).rank}</b> (${simFnl.toFixed(1)})</span>`;
+                const color = delta < 0 ? "#ff4444" : "#e4b663", sign = delta > 0 ? "+" : "";
+                simDeltaHTML = `<div class="vital-sim-line" style="color:${color};">${sign}${delta.toFixed(1)} → <b>${getRankInfo(simFnl).rank}</b> (${simFnl.toFixed(1)})</div>`;
             } else {
-                simDeltaHTML = `<span style="color:#555;font-size:0.8em;margin-left:6px;">no change</span>`;
+                simDeltaHTML = `<div class="vital-sim-line" style="color:#6a4a4a;">SIM: no change</div>`;
             }
         }
+
         let syncStrChunks = [];
         for (const [src, val] of Object.entries(sAdd)) {
-            if (val > 0) syncStrChunks.push(`<span style="color:#88c0d0;">+${val.toFixed(1)}</span><span style="color:#557b88;font-size:0.85em;">${src.toUpperCase()}</span>`);
+            if (val > 0) syncStrChunks.push(`<span style="color:#e4b663;">+${val.toFixed(1)}</span> <span style="color:#9a8080;font-size:0.85em;">${src.toUpperCase()}</span>`);
         }
-        const syncStr = syncStrChunks.length > 0 ? syncStrChunks.join(" ") : `<span style="color:#666;">-</span>`;
-        let sysStr = "", traitStr = "";
-        if (sMod !== 0) { const color = sMod < 0 ? "#ff4444" : "#22a62d", sign = sMod > 0 ? "+" : ""; sysStr = `| <span style="color:${color};">${sign}${sMod}%</span> <span style="color:#666;font-size:0.85em;">SYS</span>`; }
-        if (tBst !== 0) { const tSign = tBst > 0 ? "+" : "", tColor = tBst > 0 ? "#a3be8c" : "#ff4444"; traitStr = `| <span style="color:${tColor};">${tSign}${tBst}%</span> <span style="color:#666;font-size:0.85em;">TRT</span>`; }
+        const syncStr = syncStrChunks.length > 0 ? syncStrChunks.join(" · ") : `<span style="color:#6a4a4a;">—</span>`;
+
+        const sysColor = sMod < 0 ? "#ff4444" : (sMod > 0 ? "#e4b663" : "#6a4a4a");
+        const sysVal   = sMod !== 0 ? `${sMod > 0 ? "+" : ""}${sMod}%` : "—";
+        const trtColor = tBst < 0 ? "#ff4444" : (tBst > 0 ? "#e4b663" : "#6a4a4a");
+        const trtVal   = tBst !== 0 ? `${tBst > 0 ? "+" : ""}${tBst}%` : "—";
+
         return `
-        <div class="hud-vital-card" style="display:flex;flex-direction:column;justify-content:center;">
-            <div style="font-weight:bold;font-size:0.9em;letter-spacing:0.5px;">
-                <span style="color:#ddd;width:35px;display:inline-block;">${label}</span>:
-                <span style="color:#00ffff;margin-left:5px;">${escapeHtml(rank)}</span>
-                <span style="color:#aaa;font-weight:normal;font-size:0.85em;">(${fnl.toFixed(1)})</span>
-                ${simDeltaHTML}
+        <div class="hud-vital-card${isExpanded ? " is-expanded" : ""}" data-vital="${key}" role="button" tabindex="0" aria-expanded="${isExpanded}">
+            <div class="vital-summary-row">
+                <div class="vital-left">
+                    <span class="vital-label">${label}</span>
+                    <span class="vital-rank">${escapeHtml(rank)}</span>
+                    <span class="vital-val">(${fnl.toFixed(1)})</span>
+                </div>
+                <div class="vital-right">
+                    <span class="vital-net-pill">${getTotalBoostString(b, fnl)}</span>
+                    <span class="vital-chevron">▸</span>
+                </div>
             </div>
-            <div style="font-size:0.7em;color:#999;margin-top:3px;display:flex;flex-wrap:wrap;gap:4px;align-items:center;">
-                <span style="color:#bbb;">Base: ${b.toFixed(1)}</span>
-                <span style="color:#555;">|</span>
-                <span>Sync: ${syncStr}</span>
-                ${sysStr}${traitStr}
+            <div class="vital-meter"><div class="vital-meter-fill" style="width:${meterPct.toFixed(1)}%;"></div></div>
+            ${simDeltaHTML}
+            <div class="vital-details">
+                <div class="vital-math-grid">
+                    <div class="vital-math-cell">
+                        <span class="vital-math-k">BASE</span>
+                        <span class="vital-math-v">${b.toFixed(1)}</span>
+                    </div>
+                    <div class="vital-math-cell">
+                        <span class="vital-math-k">SYNC</span>
+                        <span class="vital-math-v">${syncStr}</span>
+                    </div>
+                    <div class="vital-math-cell">
+                        <span class="vital-math-k">SYS MOD</span>
+                        <span class="vital-math-v" style="color:${sysColor};">${sysVal}</span>
+                    </div>
+                    <div class="vital-math-cell">
+                        <span class="vital-math-k">TRAIT %</span>
+                        <span class="vital-math-v" style="color:${trtColor};">${trtVal}</span>
+                    </div>
+                </div>
             </div>
         </div>`;
     }
 
-    // --- 12. TRAIT MODAL (reads vault file content) ---
+    // --- 12. TRAIT MODAL (Bottom-Sheet Drawer — Apex Crimson & Gold) ---
     async function openTraitModal(traitPage) {
-        // Remove any existing modal
         const existing = document.getElementById("devour-trait-modal-overlay");
         if (existing) existing.remove();
 
-        // Read raw file content for body sections
         let rawContent = "";
         try {
             const tFile = app.vault.getAbstractFileByPath(traitPage.file.path);
             if (tFile) rawContent = await app.vault.cachedRead(tFile);
         } catch(e) {}
 
-        // Strip frontmatter
         let bodyContent = rawContent.replace(/^---[\s\S]*?---\n?/, "").trim();
 
-        // Parse sections: split on ### or ## headings
-        // We'll render them preserving content under each heading
         function parseSections(text) {
             const lines = text.split('\n');
             const sections = [];
@@ -419,7 +444,7 @@ AUTHORITY
                     if (current) sections.push(current);
                     current = { heading: h3Match[1], level: 3, lines: [] };
                 } else if (hrMatch) {
-                    // horizontal rule — skip, used as separators
+                    // horizontal rule — skip
                 } else {
                     if (!current) current = { heading: null, level: 0, lines: [] };
                     current.lines.push(line);
@@ -429,16 +454,12 @@ AUTHORITY
             return sections.filter(s => s.heading || s.lines.some(l => l.trim()));
         }
 
-        // Convert a line to HTML (basic markdown: bold, italic, blockquote, list, wikilinks)
         function lineToHtml(line) {
             if (!line.trim()) return null;
             let html = escapeHtml(line);
-            // Bold **text**
-            html = html.replace(/\*\*(.+?)\*\*/g, '<strong style="color:#d8dee9;">$1</strong>');
-            // Italic *text*
-            html = html.replace(/\*(.+?)\*/g, '<em style="color:#c0c8d4;">$1</em>');
-            // Wikilinks [[Name]]
-            html = html.replace(/\[\[([^\]]+)\]\]/g, '<span style="color:#81a1c1;text-decoration:underline;text-decoration-style:dotted;">$1</span>');
+            html = html.replace(/\*\*(.+?)\*\*/g, '<strong style="color:#e2d4bc;">$1</strong>');
+            html = html.replace(/\*(.+?)\*/g, '<em style="color:#c4b298;">$1</em>');
+            html = html.replace(/\[\[([^\]]+)\]\]/g, '<span style="color:#e4b663;text-decoration:underline;text-decoration-style:dotted;">$1</span>');
             return html;
         }
 
@@ -451,33 +472,29 @@ AUTHORITY
                     if (inList) { html += '</ul>'; inList = false; }
                     continue;
                 }
-                // Blockquote
                 if (trimmed.startsWith('> ')) {
                     if (inList) { html += '</ul>'; inList = false; }
-                    html += `<blockquote style="border-left:2px solid #4a5a6a;margin:4px 0 4px 4px;padding:2px 8px;color:#99b0c0;font-style:italic;">${lineToHtml(trimmed.slice(2))}</blockquote>`;
+                    html += `<blockquote style="border-left:2px solid #c8893a;margin:5px 0 5px 2px;padding:3px 10px;color:#c4b298;font-style:italic;background:rgba(200,137,58,0.06);">${lineToHtml(trimmed.slice(2))}</blockquote>`;
                     continue;
                 }
-                // List item
                 const listMatch = trimmed.match(/^[-•]\s+(.*)/);
                 if (listMatch) {
-                    if (!inList) { html += '<ul style="margin:4px 0 4px 12px;padding:0;list-style:none;">'; inList = true; }
-                    html += `<li style="margin-bottom:3px;color:#b0c0cc;font-size:0.88em;">◦ ${lineToHtml(listMatch[1])}</li>`;
+                    if (!inList) { html += '<ul style="margin:4px 0 6px 10px;padding:0;list-style:none;">'; inList = true; }
+                    html += `<li style="margin-bottom:4px;color:#ddd0c8;font-size:0.9em;line-height:1.45;"><span style="color:#cc1a1a;">◆</span> ${lineToHtml(listMatch[1])}</li>`;
                     continue;
                 }
-                // Indented sub-list
                 const subListMatch = line.match(/^\s{2,}[-•]\s+(.*)/);
                 if (subListMatch) {
-                    if (!inList) { html += '<ul style="margin:4px 0 4px 12px;padding:0;list-style:none;">'; inList = true; }
-                    html += `<li style="margin-bottom:2px;margin-left:12px;color:#8090a0;font-size:0.83em;">· ${lineToHtml(subListMatch[1])}</li>`;
+                    if (!inList) { html += '<ul style="margin:4px 0 6px 10px;padding:0;list-style:none;">'; inList = true; }
+                    html += `<li style="margin-bottom:3px;margin-left:12px;color:#9a8080;font-size:0.86em;line-height:1.4;">· ${lineToHtml(subListMatch[1])}</li>`;
                     continue;
                 }
-                // Regular line (key: value style)
                 if (inList) { html += '</ul>'; inList = false; }
                 const kvMatch = trimmed.match(/^([A-Za-z_][A-Za-z0-9_ ]*?)\s*:\s*(.+)/);
                 if (kvMatch) {
-                    html += `<div style="font-size:0.85em;margin-bottom:3px;"><span style="color:#7a8a9a;font-size:0.9em;">${escapeHtml(kvMatch[1])}</span><span style="color:#556;"> : </span><span style="color:#c0ccd8;">${lineToHtml(kvMatch[2])}</span></div>`;
+                    html += `<div style="font-size:0.88em;margin-bottom:4px;line-height:1.45;"><span style="color:#9a8080;">${escapeHtml(kvMatch[1])}</span><span style="color:#6a4a4a;"> : </span><span style="color:#ddd0c8;">${lineToHtml(kvMatch[2])}</span></div>`;
                 } else {
-                    html += `<div style="font-size:0.85em;color:#b0bccc;margin-bottom:2px;">${lineToHtml(trimmed)}</div>`;
+                    html += `<div style="font-size:0.88em;color:#ddd0c8;margin-bottom:4px;line-height:1.45;">${lineToHtml(trimmed)}</div>`;
                 }
             }
             if (inList) html += '</ul>';
@@ -486,71 +503,65 @@ AUTHORITY
 
         const sections = parseSections(bodyContent);
 
-        // Build stat badges
         const statBadges = [];
         const statDefs = [
-            { key: 'stat_power',      label: 'PWR', color: '#bf616a' },
-            { key: 'stat_speed',      label: 'SPD', color: '#88c0d0' },
-            { key: 'stat_vitality',   label: 'VIT', color: '#a3be8c' },
-            { key: 'stat_perception', label: 'PRC', color: '#ebcb8b' },
-            { key: 'stat_energy',     label: 'ENG', color: '#b48ead' },
+            { key: 'stat_power',      label: 'PWR', color: '#ff4444' },
+            { key: 'stat_speed',      label: 'SPD', color: '#e4b663' },
+            { key: 'stat_vitality',   label: 'VIT', color: '#c8893a' },
+            { key: 'stat_perception', label: 'PRC', color: '#e2d4bc' },
+            { key: 'stat_energy',     label: 'ENG', color: '#ff6020' },
         ];
         const boostDefs = [
-            { key: 'boost_power',      label: '%PWR', color: '#bf616a' },
-            { key: 'boost_speed',      label: '%SPD', color: '#88c0d0' },
-            { key: 'boost_vitality',   label: '%VIT', color: '#a3be8c' },
-            { key: 'boost_perception', label: '%PRC', color: '#ebcb8b' },
-            { key: 'boost_energy',     label: '%ENG', color: '#b48ead' },
+            { key: 'boost_power',      label: '%PWR', color: '#ff4444' },
+            { key: 'boost_speed',      label: '%SPD', color: '#e4b663' },
+            { key: 'boost_vitality',   label: '%VIT', color: '#c8893a' },
+            { key: 'boost_perception', label: '%PRC', color: '#e2d4bc' },
+            { key: 'boost_energy',     label: '%ENG', color: '#ff6020' },
         ];
         let hasAnyStats = false;
         for (const def of statDefs) {
             const val = Number(traitPage[def.key] || 0);
             if (val !== 0) {
                 hasAnyStats = true;
-                statBadges.push(`<span style="background:rgba(0,0,0,0.3);border:1px solid ${def.color};color:${def.color};padding:2px 7px;border-radius:3px;font-size:0.78em;font-weight:bold;">${def.label} +${val}</span>`);
+                statBadges.push(`<span style="background:rgba(17,10,12,0.85);border:1px solid ${def.color};color:${def.color};padding:3px 8px;border-radius:2px;font-size:11px;font-weight:bold;">${def.label} +${val}</span>`);
             }
         }
         for (const def of boostDefs) {
             const val = Number(traitPage[def.key] || 0);
             if (val !== 0) {
                 hasAnyStats = true;
-                statBadges.push(`<span style="background:rgba(0,0,0,0.3);border:1px solid ${def.color};color:${def.color};opacity:0.8;padding:2px 7px;border-radius:3px;font-size:0.78em;">${def.label} +${val}%</span>`);
+                statBadges.push(`<span style="background:rgba(17,10,12,0.85);border:1px solid ${def.color};color:${def.color};opacity:0.88;padding:3px 8px;border-radius:2px;font-size:11px;">${def.label} +${val}%</span>`);
             }
         }
         if (!hasAnyStats) {
-            statBadges.push(`<span style="color:#555;font-size:0.78em;font-style:italic;">No direct stat contributions</span>`);
+            statBadges.push(`<span style="color:#6a4a4a;font-size:11px;font-style:italic;">No direct stat contributions</span>`);
         }
 
-        // Meta chips
         const metaChips = [];
         const chipDefs = [
-            { key: 'type',       label: 'Type',       color: '#81a1c1' },
-            { key: 'layer',      label: 'Layer',      color: '#88c0d0' },
-            { key: 'status',     label: 'Status',     color: '#a3be8c' },
-            { key: 'form',       label: 'Form',       color: '#ebcb8b' },
-            { key: 'activation', label: 'Activation', color: '#b48ead' },
-            { key: 'load',       label: 'Load',       color: '#bf616a' },
-            { key: 'scaling',    label: 'Scaling',    color: '#d08770' },
+            { key: 'type',       label: 'Type',       color: '#e4b663' },
+            { key: 'layer',      label: 'Layer',      color: '#c8893a' },
+            { key: 'status',     label: 'Status',     color: '#ff4444' },
+            { key: 'form',       label: 'Form',       color: '#e2d4bc' },
+            { key: 'activation', label: 'Activation', color: '#ff6020' },
+            { key: 'load',       label: 'Load',       color: '#cc1a1a' },
+            { key: 'scaling',    label: 'Scaling',    color: '#e4b663' },
         ];
         for (const c of chipDefs) {
             const val = traitPage[c.key];
-            if (val) metaChips.push(`<span style="font-size:0.72em;padding:1px 6px;border-radius:2px;background:rgba(0,0,0,0.25);border:1px solid #2a3a4a;color:#8a9aaa;"><span style="color:${c.color};">${c.label}</span>: ${escapeHtml(String(val))}</span>`);
+            if (val) metaChips.push(`<span style="font-size:11px;padding:2px 7px;border-radius:2px;background:#110a0c;border:1px solid rgba(204,26,26,0.28);color:#c4b298;"><span style="color:${c.color};">${c.label}</span>: ${escapeHtml(String(val))}</span>`);
         }
 
-        // Source
-        const sourceCreature = traitPage.source_creature ? `<div style="font-size:0.78em;color:#667788;margin-top:2px;">Source: <span style="color:#8899aa;">${escapeHtml(String(traitPage.source_creature))}</span>${traitPage.species ? ` <span style="color:#556677;">(${escapeHtml(String(traitPage.species))})</span>` : ''}</div>` : '';
+        const sourceCreature = traitPage.source_creature ? `<div style="font-size:11.5px;color:#9a8080;margin-top:5px;">Source: <span style="color:#e2d4bc;">${escapeHtml(String(traitPage.source_creature))}</span>${traitPage.species ? ` <span style="color:#6a4a4a;">(${escapeHtml(String(traitPage.species))})</span>` : ''}</div>` : '';
 
-        // Rank badge color
         const rankStr = String(traitPage.rank || '?');
         const rankTier = rankStr.replace(/[^A-Za-z]/g,'')[0] || 'F';
-        const rankColors = { F:'#88c0d0', E:'#a3be8c', D:'#ebcb8b', C:'#d08770', B:'#bf616a', A:'#b48ead', S:'#ff9944', SS:'#ffcc22' };
-        const rankColor = rankColors[rankTier] || '#aaa';
+        const rankColors = { F:'#9a8080', E:'#c4b298', D:'#c8893a', C:'#e4b663', B:'#ff6020', A:'#ff3333', S:'#ff2222', SS:'#ffcc44' };
+        const rankColor = rankColors[rankTier] || '#e4b663';
 
-        // Sections HTML — skip the big title line (level 1 heading that repeats trait name) and the "Register Trait" section
         let sectionsHtml = '';
         for (const sec of sections) {
             if (!sec.heading) continue;
-            // Skip the main title heading and register heading
             if (sec.level === 1) continue;
             if (sec.heading.toLowerCase().includes('register trait')) continue;
             if (sec.heading.toLowerCase().includes('devour system notification')) continue;
@@ -558,77 +569,61 @@ AUTHORITY
             const contentHtml = renderSectionContent(sec.lines);
             if (!contentHtml.trim()) continue;
 
-            const hColor = sec.level === 2 ? '#9aacbf' : '#7a8fa0';
-            const hSize  = sec.level === 2 ? '0.82em' : '0.78em';
+            const hColor = sec.level === 2 ? '#e4b663' : '#c8893a';
+            const hSize  = sec.level === 2 ? '12px' : '11px';
             sectionsHtml += `
-                <div style="margin-bottom:10px;">
-                    <div style="font-size:${hSize};font-weight:bold;color:${hColor};letter-spacing:0.5px;border-bottom:1px solid #1e2e3e;padding-bottom:3px;margin-bottom:5px;">${escapeHtml(sec.heading)}</div>
-                    <div style="padding-left:4px;">${contentHtml}</div>
+                <div style="margin-bottom:12px;">
+                    <div style="font-size:${hSize};font-weight:bold;color:${hColor};letter-spacing:1px;border-bottom:1px solid rgba(204,26,26,0.22);padding-bottom:4px;margin-bottom:6px;text-transform:uppercase;">${escapeHtml(sec.heading)}</div>
+                    <div style="padding-left:2px;">${contentHtml}</div>
                 </div>`;
         }
 
-        // Build overlay + modal
         const overlay = document.createElement('div');
         overlay.id = 'devour-trait-modal-overlay';
-        overlay.style.cssText = `
-            position:fixed;top:0;left:0;right:0;bottom:0;
-            background:rgba(0,0,0,0.65);
-            z-index:9999;
-            display:flex;align-items:center;justify-content:center;
-            padding:16px;
-            backdrop-filter:blur(2px);
-        `;
 
         overlay.innerHTML = `
-        <div id="devour-trait-modal" style="
-            background:#0e1620;
-            border:1px solid #2a3a4a;
-            border-radius:8px;
-            width:100%;
-            max-width:560px;
-            max-height:85vh;
-            display:flex;
-            flex-direction:column;
-            box-shadow:0 8px 40px rgba(0,0,0,0.7);
-            overflow:hidden;
-        ">
-            <!-- Modal Header -->
-            <div style="padding:12px 14px 10px;border-bottom:1px solid #1e2e3e;flex-shrink:0;background:#0a1018;">
-                <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
+        <div id="devour-trait-modal">
+            <div class="trait-sheet-handle-wrap"><div class="trait-sheet-handle"></div></div>
+            <div class="trait-sheet-header">
+                <div class="trait-sheet-title-row">
                     <div style="flex:1;min-width:0;">
-                        <div style="font-size:1em;font-weight:bold;color:#d8dee9;letter-spacing:0.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(traitPage.file.name)}</div>
-                        <div style="display:flex;align-items:center;gap:6px;margin-top:3px;flex-wrap:wrap;">
-                            <span style="font-size:0.8em;font-weight:bold;color:${rankColor};border:1px solid ${rankColor};padding:1px 7px;border-radius:3px;background:rgba(0,0,0,0.3);">${escapeHtml(rankStr)}</span>
+                        <div class="trait-sheet-title">${escapeHtml(traitPage.file.name)}</div>
+                        <div style="display:flex;align-items:center;gap:6px;margin-top:6px;flex-wrap:wrap;">
+                            <span style="font-size:11.5px;font-weight:bold;color:${rankColor};border:1px solid ${rankColor};padding:2px 8px;border-radius:2px;background:rgba(17,10,12,0.8);">${escapeHtml(rankStr)}</span>
                             ${metaChips.join('')}
                         </div>
                         ${sourceCreature}
                     </div>
-                    <button id="trait-modal-close" style="background:transparent;border:1px solid #333;color:#888;width:26px;height:26px;border-radius:4px;cursor:pointer;font-size:0.9em;flex-shrink:0;display:flex;align-items:center;justify-content:center;">✕</button>
+                    <button id="trait-modal-close" class="trait-sheet-close" aria-label="Close">✕</button>
                 </div>
-                <!-- Stat Badges -->
-                <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;">${statBadges.join('')}</div>
+                <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;">${statBadges.join('')}</div>
             </div>
-            <!-- Modal Body (scrollable) -->
-            <div style="padding:12px 14px;overflow-y:auto;flex:1;">
-                ${sectionsHtml || '<div style="color:#555;font-style:italic;font-size:0.85em;">No section content found.</div>'}
+            <div class="trait-sheet-body">
+                ${sectionsHtml || '<div style="color:#6a4a4a;font-style:italic;font-size:12px;">No section content found.</div>'}
             </div>
-            <!-- Modal Footer -->
-            <div style="padding:8px 14px;border-top:1px solid #1e2e3e;flex-shrink:0;background:#0a1018;display:flex;justify-content:flex-end;">
-                <button id="trait-modal-open-file" style="font-size:0.8em;padding:4px 14px;background:rgba(129,161,193,0.1);border:1px solid #81a1c1;color:#81a1c1;border-radius:4px;cursor:pointer;letter-spacing:0.5px;">↗ Open File</button>
+            <div class="trait-sheet-footer">
+                <button id="trait-modal-close-footer" class="trait-sheet-btn trait-sheet-btn-secondary">CLOSE</button>
+                <button id="trait-modal-open-file" class="trait-sheet-btn trait-sheet-btn-primary">↗ OPEN FILE</button>
             </div>
         </div>`;
 
         document.body.appendChild(overlay);
 
-        // Close handlers
-        overlay.querySelector('#trait-modal-close').addEventListener('click', () => overlay.remove());
-        overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
+        const closeSheet = () => {
+            document.removeEventListener('keydown', onEsc);
+            overlay.remove();
+        };
+        const onEsc = (e) => { if (e.key === 'Escape') closeSheet(); };
+        document.addEventListener('keydown', onEsc);
 
-        // Open File button — opens the trait's note in Obsidian
+        overlay.querySelector('#trait-modal-close').addEventListener('click', closeSheet);
+        overlay.querySelector('#trait-modal-close-footer').addEventListener('click', closeSheet);
+        overlay.addEventListener('click', (e) => { if (e.target === overlay) closeSheet(); });
+
         overlay.querySelector('#trait-modal-open-file').addEventListener('click', () => {
             const tFile = app.vault.getAbstractFileByPath(traitPage.file.path);
             if (tFile) {
-                overlay.remove();
+                closeSheet();
                 app.workspace.getLeaf(false).openFile(tFile);
             }
         });
@@ -642,14 +637,14 @@ AUTHORITY
         const simF = simActive ? getActive(simDisabledTraits).f : null;
         const humanActive  = activeForm === "human";
         const hybridActive = activeForm === "hybrid";
-
-        const pillBase   = "display:inline-block;padding:3px 14px;border-radius:3px;cursor:pointer;font-size:0.85em;font-weight:bold;letter-spacing:0.5px;transition:all 0.15s;border:1px solid;";
-        const pillHuman  = humanActive
-            ? `${pillBase}background:rgba(129,161,193,0.18);border-color:#81a1c1;color:#81a1c1;`
-            : `${pillBase}background:transparent;border-color:#444;color:#555;`;
-        const pillHybrid = hybridActive
-            ? `${pillBase}background:rgba(191,97,106,0.18);border-color:#bf616a;color:#bf616a;`
-            : `${pillBase}background:transparent;border-color:#444;color:#555;`;
+        const maxVital = Math.max(
+            1,
+            f.stats.final.power,
+            f.stats.final.speed,
+            f.stats.final.vitality,
+            f.stats.final.perception,
+            f.stats.final.energy
+        );
 
         let html = `<div class="hud-container"><div class="hud-glass">`;
 
@@ -661,21 +656,19 @@ AUTHORITY
         // ── SIMULATION BANNER (if active) ──
         if (simActive) {
             const disabledCount = simDisabledTraits.size, totalCount = f.active.length;
-            html += `<div style="background:rgba(235,203,139,0.08);border:1px solid rgba(235,203,139,0.3);border-radius:4px;padding:4px 10px;margin-bottom:6px;font-size:0.75em;color:#ebcb8b;display:flex;align-items:center;gap:6px;">
+            html += `<div class="hud-sim-banner">
                 <span>⚡ SIMULATION ACTIVE</span>
-                <span style="color:#888;">—</span>
-                <span>${disabledCount} trait${disabledCount !== 1 ? 's' : ''} removed, ${totalCount - disabledCount} / ${totalCount} active</span>
+                <span style="color:#c4b298;">${disabledCount} removed · ${totalCount - disabledCount} / ${totalCount} active</span>
             </div>`;
         }
 
-        // ── HEADER (title now clickable for SIM, form pills below) ──
+        // ── HEADER (title clickable for SIM, form pills below) ──
         html += `<div class="hud-content">
             <div class="hud-header-section">
-                <div class="hud-title" id="hud-main-title" style="cursor:pointer;user-select:none;transition:color 0.15s;${simActive ? 'color:#ebcb8b;text-shadow:0 0 12px rgba(235,203,139,0.4);' : ''}" title="Click to toggle Trait Simulation">THE DEVOUR SYSTEM</div>
-                <!-- FORM PILLS below title -->
-                <div style="display:flex;gap:6px;margin-top:6px;margin-bottom:4px;">
-                    <span id="form-btn-human"  style="${pillHuman}">◆ HUMAN</span>
-                    <span id="form-btn-hybrid" style="${pillHybrid}">◆ HYBRID</span>
+                <div class="hud-title" id="hud-main-title" style="cursor:pointer;user-select:none;transition:color 0.15s;${simActive ? 'color:#e4b663;' : ''}" title="Click to toggle Trait Simulation">THE DEVOUR SYSTEM</div>
+                <div class="hud-form-row">
+                    <span id="form-btn-human"  class="hud-form-pill${humanActive ? ' is-human-active' : ''}">◆ HUMAN</span>
+                    <span id="form-btn-hybrid" class="hud-form-pill${hybridActive ? ' is-hybrid-active' : ''}">◆ HYBRID</span>
                 </div>
                 <div class="hud-sub">
                     NAME: <span class="cyan">${escapeHtml(s.sys_name || "???")}</span>
@@ -683,41 +676,51 @@ AUTHORITY
                 <div class="hud-sub">
                     RANK: <span class="red">${escapeHtml(d.currentRank)}</span>
                     <span class="cyan">(${f.stats.combatRank})</span>
-                    ${simF && simF.stats.combatRank !== f.stats.combatRank ? `<span style="color:#ebcb8b;font-size:0.85em;"> → ${simF.stats.combatRank}</span>` : ''}
+                    ${simF && simF.stats.combatRank !== f.stats.combatRank ? `<span style="color:#e4b663;font-size:0.9em;"> → ${simF.stats.combatRank}</span>` : ''}
                 </div>`;
 
-        // ── EU PROGRESS ──
+        // ── EU PROGRESS (Overlap-Free) ──
         html += `
-                <div id="eu-progress-container" style="margin-top:10px;">
-                    <div style="display:flex;justify-content:space-between;font-size:0.7em;color:#88c0d0;margin-bottom:2px;">
-                        <span>ESSENCE (EU)</span>
-                        <span>${formatNumber(d.currentEU)} / ${d.nextRankData ? formatNumber(d.requiredEU) : "MAX"}</span>
+                <div id="eu-progress-container" style="margin-top:10px;" aria-expanded="${calcOpen}">
+                    <div class="eu-header-row">
+                        <div class="eu-label-wrap">
+                            <span class="eu-title">ESSENCE (EU)</span>
+                            <span class="eu-calc-badge" id="eu-calc-indicator">${calcOpen ? "CALC ▴" : "CALC ▾"}</span>
+                        </div>
+                        <div class="eu-values">
+                            ${formatNumber(d.currentEU)} / ${d.nextRankData ? formatNumber(d.requiredEU) : "MAX"}<span class="eu-pct">(${d.progressPct.toFixed(1)}%)</span>
+                        </div>
                     </div>
-                    <div style="width:100%;overflow:hidden;">
-                        <div style="width:${d.progressPct}%;height:100%;transition:width 0.3s ease;"></div>
+                    <div class="eu-track">
+                        <div class="eu-fill" style="width:${d.progressPct}%;"></div>
                     </div>
                 </div>`;
 
-        // ── KILL CALCULATOR ──
+        // ── KILL CALCULATOR (Responsive Grid) ──
         html += `
-                <div id="eu-calculator-panel" style="display:none;margin-top:10px;">
+                <div id="eu-calculator-panel" style="display:${calcOpen ? 'block' : 'none'};">
                     <div class="hud-section-label">▣ KILL COUNT</div>
-                    <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:15px;">`;
+                    <div class="kill-chip-grid">`;
+        let hasKills = false;
         for (const [kRank, kCount] of Object.entries(d.killCounts)) {
-            if (kCount > 0) html += `<div style="background:#111;padding:2px 6px;border-radius:3px;font-size:0.75em;border:1px solid #333;"><span style="color:#bf616a;">${kRank}</span>: <span style="color:#d8dee9;">${formatNumber(kCount)}</span></div>`;
+            if (kCount > 0) {
+                hasKills = true;
+                html += `<div class="kill-chip"><span class="kill-chip-rank">${escapeHtml(kRank)}</span><span style="color:#6a4a4a;">:</span><span class="kill-chip-count">${formatNumber(kCount)}</span></div>`;
+            }
         }
+        if (!hasKills) html += `<span style="color:#6a4a4a;font-size:11px;font-style:italic;">No kills logged</span>`;
         html += `   </div>
                     <div class="hud-section-label">▣ DEVOUR ENTITY</div>
-                    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                        <select id="calc-rank"><option value="">Select Rank...</option>`;
+                    <div class="calc-grid">
+                        <select id="calc-rank" class="calc-span-2"><option value="">Select Rank...</option>`;
         RANKS.forEach(r => { html += `<option value="${r.rank}">${r.rank} (avg ${r.euPerKill} EU)</option>`; });
         html += `       </select>
-                        <input type="number" id="calc-count" placeholder="Count" min="1">
-                        <div style="display:flex;align-items:center;gap:4px;background:#111;padding:4px;border-radius:4px;border:1px solid #333;">
-                            <label style="font-size:0.7em;color:#aaa;cursor:pointer;">ABSORB EU</label>
-                            <input type="checkbox" id="calc-toggle-eu" checked style="accent-color:#81a1c1;">
-                        </div>
-                        <button id="calc-done-btn">DONE</button>
+                        <input type="number" id="calc-count" placeholder="Count" min="1" inputmode="numeric">
+                        <label class="calc-absorb-label" for="calc-toggle-eu">
+                            <span>ABSORB EU</span>
+                            <input type="checkbox" id="calc-toggle-eu" checked>
+                        </label>
+                        <button id="calc-done-btn" class="calc-span-2">DONE</button>
                     </div>
                 </div>
             </div>
@@ -727,15 +730,15 @@ AUTHORITY
         // ── VITALS ──
         html += `
                 <div class="hud-box">
-                    <div class="hud-section-label">▣ VITALS ${simActive ? '<span style="color:#ebcb8b;font-size:0.85em;">[SIM DELTA]</span>' : ''}</div>
-                    ${buildVitalHTML("power",      "PWR", f, simF)}
-                    ${buildVitalHTML("speed",      "SPD", f, simF)}
-                    ${buildVitalHTML("vitality",   "VIT", f, simF)}
-                    ${buildVitalHTML("perception", "PRC", f, simF)}
-                    ${buildVitalHTML("energy",     "ENG", f, simF)}
+                    <div class="hud-section-label">▣ VITALS ${simActive ? '<span style="color:#e4b663;font-size:0.85em;">[SIM DELTA]</span>' : ''}</div>
+                    ${buildVitalHTML("power",      "PWR", f, simF, maxVital)}
+                    ${buildVitalHTML("speed",      "SPD", f, simF, maxVital)}
+                    ${buildVitalHTML("vitality",   "VIT", f, simF, maxVital)}
+                    ${buildVitalHTML("perception", "PRC", f, simF, maxVital)}
+                    ${buildVitalHTML("energy",     "ENG", f, simF, maxVital)}
                     <div class="hud-prowess-toggle" id="hud-prowess-toggle" title="Expand Prowess Overview"></div>
                     <div class="hud-prowess-container" id="hud-prowess-container" style="display:none;">
-                        <div style="text-align:center;color:#81a1c1;font-weight:bold;letter-spacing:1px;margin-bottom:12px;text-shadow:0 0 8px rgba(129,161,193,0.6)">// PROWESS METRICS OVERVIEW</div>
+                        <div style="text-align:center;color:#e4b663;font-weight:bold;letter-spacing:1px;margin-bottom:12px;">// PROWESS METRICS OVERVIEW</div>
                         <div id="prowess-v4-target"></div>
                     </div>
                 </div>`;
@@ -745,13 +748,14 @@ AUTHORITY
                 <div class="hud-box">
                     <div class="hud-section-label">▣ AUTHORITY</div>
                     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px;">`;
-        if (d.auths.length === 0) html += `<span style="color:#666;font-size:0.8em;font-style:italic;">[ NO AUTHORITIES ACCESSED ]</span>`;
+        if (d.auths.length === 0) html += `<span style="color:#6a4a4a;font-size:11.5px;font-style:italic;">[ NO AUTHORITIES ACCESSED ]</span>`;
         else d.auths.forEach(auth => {
             const isUnknown = auth.includes("???"), symbol = isUnknown ? "◈" : "◆";
-            const borderColor = isUnknown ? "#663333" : "#cc3333";
-            const bgColor = isUnknown ? "rgba(255,255,255,0.02)" : "rgba(255,0,0,0.08)";
-            const textColor = isUnknown ? "#aa6666" : "#ff6666";
-            html += `<div style="display:flex;align-items:center;border:1px solid ${borderColor};background:${bgColor};padding:3px 6px;border-radius:3px;font-size:0.8em;box-shadow:inset 0 0 6px rgba(0,0,0,0.5);"><span style="color:${textColor};margin-right:4px;font-size:1.1em;">${symbol}</span><span style="color:#ddd;font-weight:bold;letter-spacing:0.5px;">${escapeHtml(auth)}</span></div>`;
+            const borderColor = isUnknown ? "rgba(106,74,74,0.45)" : "rgba(204,26,26,0.55)";
+            const bgColor = isUnknown ? "rgba(17,10,12,0.45)" : "rgba(204,26,26,0.1)";
+            const textColor = isUnknown ? "#9a8080" : "#ff3333";
+            const labelColor = isUnknown ? "#9a8080" : "#e2d4bc";
+            html += `<div style="display:flex;align-items:center;border:1px solid ${borderColor};background:${bgColor};padding:5px 8px;border-radius:2px;font-size:11.5px;"><span style="color:${textColor};margin-right:5px;font-size:1.1em;">${symbol}</span><span style="color:${labelColor};font-weight:bold;letter-spacing:0.5px;">${escapeHtml(auth)}</span></div>`;
         });
         html += `   </div></div>`;
 
@@ -759,71 +763,70 @@ AUTHORITY
         html += `
                 <div class="hud-box">
                     <div class="hud-section-label">▣ CURRENT STATUS</div>
-                    <div class="hud-tree-content" style="font-size:0.8em;line-height:1.4;color:#c0d6df;">`;
+                    <div class="hud-tree-content" style="font-size:11.5px;line-height:1.45;color:#ddd0c8;">`;
         html += statusLines.map(line => `<div class="t-row">${escapeHtml(line)}</div>`).join("");
         html += `   </div></div>`;
 
         // ── TRAITS ──
         html += `
                 <div class="hud-box">
-                    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-                        <div class="hud-section-label" style="margin-bottom:0;">▣ TRAITS</div>
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px;flex-wrap:wrap;">
+                        <div class="hud-section-label" style="margin-bottom:0;flex:1;">▣ TRAITS</div>
                         <div style="display:flex;gap:5px;align-items:center;">`;
         if (simActive) {
             html += `
-                            <button id="sim-select-all"   style="font-size:0.68em;padding:1px 6px;background:#1a2a1a;border:1px solid #3a6a3a;color:#a3be8c;border-radius:3px;cursor:pointer;">ALL</button>
-                            <button id="sim-deselect-all" style="font-size:0.68em;padding:1px 6px;background:#2a1a1a;border:1px solid #6a3a3a;color:#bf616a;border-radius:3px;cursor:pointer;">NONE</button>
-                            <button id="sim-close" style="font-size:0.68em;padding:1px 6px;background:#111;border:1px solid #444;color:#888;border-radius:3px;cursor:pointer;">✕ SIM</button>`;
+                            <button id="sim-select-all"   class="hud-sim-btn is-all">ALL</button>
+                            <button id="sim-deselect-all" class="hud-sim-btn is-none">NONE</button>
+                            <button id="sim-close"        class="hud-sim-btn is-exit">✕ SIM</button>`;
         }
         html += `
                         </div>
                     </div>
-                    <div class="hud-tree-content" style="font-size:0.8em;line-height:1.4;color:#c0d6df;">`;
+                    <div class="hud-tree-content" style="font-size:11.5px;line-height:1.45;color:#ddd0c8;">`;
         for (let i = 0; i < categories.length; i++) {
             const c = categories[i];
             const tList = f.active.filter(p => p.type === c).sort((a,b) => (b.rank_value||0)-(a.rank_value||0));
-            html += `<div class="t-row">${i === categories.length - 1 ? "└─" : "├─"} <span style="font-weight:bold;color:#ddd;">${escapeHtml(c)}</span></div>`;
+            html += `<div class="t-row">${i === categories.length - 1 ? "└─" : "├─"} <span style="font-weight:bold;color:#e2d4bc;">${escapeHtml(c)}</span></div>`;
             if (tList.length === 0) {
-                html += `<div class="t-row">│  └─ <span style="color:#555;">-</span></div>`;
+                html += `<div class="t-row">│  └─ <span style="color:#6a4a4a;">-</span></div>`;
             } else {
                 tList.forEach((t, j) => {
                     const branch = (j === tList.length - 1) ? "└─ " : "├─ ";
                     const dev = String(t.devoured_in || "Hybrid").trim().toLowerCase();
                     const marker = dev === "human" ? "H" : "M";
                     const isDisabled = simActive && simDisabledTraits.has(t.file.name);
-                    const nameStyle  = isDisabled ? `text-decoration:line-through;color:#555;` : `color:#88c0d0;`;
+                    const nameStyle  = isDisabled ? `text-decoration:line-through;color:#6a4a4a;` : `color:#e4b663;`;
                     if (simActive) {
-                        // In sim mode: show inline toggle checkbox + stat contribs on the row
                         const checkIcon  = isDisabled ? "✘" : "✔";
-                        const checkColor = isDisabled ? "#555" : "#a3be8c";
-                        const checkBg    = isDisabled ? "rgba(80,80,80,0.08)" : "rgba(163,190,140,0.12)";
+                        const checkColor = isDisabled ? "#6a4a4a" : "#e4b663";
+                        const checkBg    = isDisabled ? "rgba(46,24,24,0.35)" : "rgba(228,182,99,0.14)";
                         const contribs = [];
-                        if (Number(t.stat_power      || 0) > 0) contribs.push(`<span style="color:#bf616a;">PWR+${t.stat_power}</span>`);
-                        if (Number(t.stat_speed      || 0) > 0) contribs.push(`<span style="color:#88c0d0;">SPD+${t.stat_speed}</span>`);
-                        if (Number(t.stat_vitality   || 0) > 0) contribs.push(`<span style="color:#a3be8c;">VIT+${t.stat_vitality}</span>`);
-                        if (Number(t.stat_perception || 0) > 0) contribs.push(`<span style="color:#ebcb8b;">PRC+${t.stat_perception}</span>`);
-                        if (Number(t.stat_energy     || 0) > 0) contribs.push(`<span style="color:#b48ead;">ENG+${t.stat_energy}</span>`);
-                        if (Number(t.boost_power     || 0) > 0) contribs.push(`<span style="color:#bf616a;opacity:0.7;">%PWR+${t.boost_power}</span>`);
-                        if (Number(t.boost_speed     || 0) > 0) contribs.push(`<span style="color:#88c0d0;opacity:0.7;">%SPD+${t.boost_speed}</span>`);
-                        if (Number(t.boost_vitality  || 0) > 0) contribs.push(`<span style="color:#a3be8c;opacity:0.7;">%VIT+${t.boost_vitality}</span>`);
-                        if (Number(t.boost_perception|| 0) > 0) contribs.push(`<span style="color:#ebcb8b;opacity:0.7;">%PRC+${t.boost_perception}</span>`);
-                        if (Number(t.boost_energy    || 0) > 0) contribs.push(`<span style="color:#b48ead;opacity:0.7;">%ENG+${t.boost_energy}</span>`);
-                        const contribStr = contribs.length > 0 ? contribs.join(" ") : `<span style="color:#444;">—</span>`;
-                        html += `<div class="t-row sim-trait-row" data-trait="${escapeHtml(t.file.name)}" style="display:flex;align-items:flex-start;gap:6px;padding:3px 4px;border-radius:3px;cursor:pointer;margin-bottom:1px;">
-                            <span style="flex-shrink:0;margin-top:1px;">│  ${branch}</span>
-                            <span class="sim-check" style="flex-shrink:0;width:16px;height:16px;border-radius:2px;display:inline-flex;align-items:center;justify-content:center;font-size:0.7em;font-weight:bold;background:${checkBg};color:${checkColor};">${checkIcon}</span>
+                        if (Number(t.stat_power      || 0) > 0) contribs.push(`<span style="color:#ff4444;">PWR+${t.stat_power}</span>`);
+                        if (Number(t.stat_speed      || 0) > 0) contribs.push(`<span style="color:#e4b663;">SPD+${t.stat_speed}</span>`);
+                        if (Number(t.stat_vitality   || 0) > 0) contribs.push(`<span style="color:#c8893a;">VIT+${t.stat_vitality}</span>`);
+                        if (Number(t.stat_perception || 0) > 0) contribs.push(`<span style="color:#e2d4bc;">PRC+${t.stat_perception}</span>`);
+                        if (Number(t.stat_energy     || 0) > 0) contribs.push(`<span style="color:#ff6020;">ENG+${t.stat_energy}</span>`);
+                        if (Number(t.boost_power     || 0) > 0) contribs.push(`<span style="color:#ff4444;opacity:0.8;">%PWR+${t.boost_power}</span>`);
+                        if (Number(t.boost_speed     || 0) > 0) contribs.push(`<span style="color:#e4b663;opacity:0.8;">%SPD+${t.boost_speed}</span>`);
+                        if (Number(t.boost_vitality  || 0) > 0) contribs.push(`<span style="color:#c8893a;opacity:0.8;">%VIT+${t.boost_vitality}</span>`);
+                        if (Number(t.boost_perception|| 0) > 0) contribs.push(`<span style="color:#e2d4bc;opacity:0.8;">%PRC+${t.boost_perception}</span>`);
+                        if (Number(t.boost_energy    || 0) > 0) contribs.push(`<span style="color:#ff6020;opacity:0.8;">%ENG+${t.boost_energy}</span>`);
+                        const contribStr = contribs.length > 0 ? contribs.join(" ") : `<span style="color:#6a4a4a;">—</span>`;
+                        html += `<div class="t-row sim-trait-row" data-trait="${escapeHtml(t.file.name)}" style="display:flex;align-items:flex-start;gap:6px;padding:4px 4px;border-radius:2px;cursor:pointer;margin-bottom:2px;">
+                            <span style="flex-shrink:0;margin-top:1px;color:#6a4a4a;">│ ${branch}</span>
+                            <span class="sim-check" style="flex-shrink:0;width:18px;height:18px;border-radius:2px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:bold;background:${checkBg};color:${checkColor};border:1px solid rgba(204,26,26,0.28);">${checkIcon}</span>
                             <span class="hud-trait-link" data-path="${escapeHtml(t.file.path)}" data-name="${escapeHtml(t.file.name)}" style="${nameStyle}cursor:pointer;" onclick="event.stopPropagation()">${escapeHtml(t.file.name)}</span>
-                            <span style="color:#888;white-space:nowrap;">(${escapeHtml(t.rank)})</span>
-                            <span style="color:#555;font-size:0.85em;white-space:nowrap;">[${t.rank_value||0} ${marker}]</span>
-                            <span style="font-size:0.75em;color:#666;flex:1;text-align:right;">${contribStr}</span>
+                            <span style="color:#9a8080;white-space:nowrap;">(${escapeHtml(t.rank)})</span>
+                            <span style="color:#6a4a4a;font-size:0.85em;white-space:nowrap;">[${t.rank_value||0} ${marker}]</span>
+                            <span style="font-size:0.78em;color:#9a8080;flex:1;text-align:right;min-width:0;">${contribStr}</span>
                         </div>`;
                     } else {
-                        html += `<div class="t-row">│  ${branch}<span class="hud-trait-link" data-path="${escapeHtml(t.file.path)}" data-name="${escapeHtml(t.file.name)}" style="${nameStyle}cursor:pointer;">${escapeHtml(t.file.name)}</span> <span class="dim" style="color:#888;">(${escapeHtml(t.rank)})</span> <span class="dim" style="color:#555;font-size:0.9em;">[${t.rank_value||0} ${marker}]</span></div>`;
+                        html += `<div class="t-row"><span style="color:#6a4a4a;">│  ${branch}</span><span class="hud-trait-link" data-path="${escapeHtml(t.file.path)}" data-name="${escapeHtml(t.file.name)}" style="${nameStyle}cursor:pointer;">${escapeHtml(t.file.name)}</span> <span style="color:#9a8080;">(${escapeHtml(t.rank)})</span> <span style="color:#6a4a4a;font-size:0.9em;">[${t.rank_value||0} ${marker}]</span></div>`;
                     }
                 });
             }
         }
-        html += `       <div class="t-row" style="margin-top:8px;color:#666;font-style:italic;">└─ SUPPRESSED [${f.suppressed}]</div>
+        html += `       <div class="t-row" style="margin-top:8px;color:#6a4a4a;font-style:italic;">└─ SUPPRESSED [${f.suppressed}]</div>
                     </div>
                 </div>
             </div></div></div></div>`;
@@ -863,12 +866,36 @@ AUTHORITY
                 });
             }
 
+            // Vital cards → tap to expand math details
+            dv.container.querySelectorAll(".hud-vital-card").forEach(card => {
+                const toggleVital = () => {
+                    const key = card.dataset.vital;
+                    if (!key) return;
+                    const willExpand = !expandedVitals.has(key);
+                    if (willExpand) expandedVitals.add(key);
+                    else expandedVitals.delete(key);
+                    card.classList.toggle("is-expanded", willExpand);
+                    card.setAttribute("aria-expanded", String(willExpand));
+                };
+                card.addEventListener("click", toggleVital);
+                card.addEventListener("keydown", (e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        toggleVital();
+                    }
+                });
+            });
+
             // EU progress → calculator toggle
             const progressContainer = dv.container.querySelector("#eu-progress-container");
             const calcPanel         = dv.container.querySelector("#eu-calculator-panel");
+            const calcIndicator     = dv.container.querySelector("#eu-calc-indicator");
             if (progressContainer && calcPanel) {
                 progressContainer.addEventListener("click", () => {
-                    calcPanel.style.display = calcPanel.style.display === "none" ? "block" : "none";
+                    calcOpen = !calcOpen;
+                    calcPanel.style.display = calcOpen ? "block" : "none";
+                    progressContainer.setAttribute("aria-expanded", String(calcOpen));
+                    if (calcIndicator) calcIndicator.textContent = calcOpen ? "CALC ▴" : "CALC ▾";
                 });
             }
 
@@ -958,7 +985,7 @@ AUTHORITY
                     const tFileHuman  = sHuman  && sHuman.file  ? app.vault.getAbstractFileByPath(sHuman.file.path)  : null;
                     const tFileHybrid = sHybrid && sHybrid.file ? app.vault.getAbstractFileByPath(sHybrid.file.path) : null;
                     if (!tFileHuman && !tFileHybrid) return;
-                    doneBtn.innerText = "PROCESSING..."; doneBtn.style.background = "#ebcb8b";
+                    doneBtn.innerText = "PROCESSING..."; doneBtn.style.background = "#e4b663"; doneBtn.style.color = "#0b0608";
                     const updateFM = (fm) => {
                         if (!fm.kill_counts) fm.kill_counts = {};
                         fm.kill_counts[selectedRank] = (fm.kill_counts[selectedRank] || 0) + count;
@@ -992,7 +1019,7 @@ AUTHORITY
                         await navigator.clipboard.writeText(txt);
                         const oldText = e.currentTarget.innerText;
                         e.currentTarget.innerText = "✓ SYNCED";
-                        e.currentTarget.style.background = "#22a62d"; e.currentTarget.style.color = "#000";
+                        e.currentTarget.style.background = "#e4b663"; e.currentTarget.style.color = "#0b0608";
                         setTimeout(() => { e.currentTarget.innerText = oldText; e.currentTarget.style.background = ""; e.currentTarget.style.color = ""; }, 1500);
                     } catch (err) { e.currentTarget.innerText = "ERROR"; }
                 });
