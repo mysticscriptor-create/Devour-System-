@@ -74,6 +74,10 @@ class MobileKeyboardGuardPlugin extends Plugin {
     this._touchSession = null;
     this._typingAllowedUntil = 0;
     this._typingContent = null;
+    this._keyboardSessionActive = false;
+    this._lastTapOpenAt = 0;
+    this._viewportWasShrunk = false;
+    this._vkOverlayWasOpen = false;
     this._baselineViewportHeight =
       typeof window !== "undefined" && window.visualViewport
         ? window.visualViewport.height
@@ -258,12 +262,29 @@ class MobileKeyboardGuardPlugin extends Plugin {
     }
   }
 
+  isKeyboardUp() {
+    if (!this.settings || this.settings.keyboardLocked) return false;
+    if (
+      typeof navigator !== "undefined" &&
+      navigator.virtualKeyboard &&
+      navigator.virtualKeyboard.boundingRect &&
+      navigator.virtualKeyboard.boundingRect.height > 0
+    ) {
+      return true;
+    }
+    if (this._keyboardLikelyOpen) return true;
+    if (this._keyboardSessionActive && Date.now() - this._lastTapOpenAt >= 350) {
+      return true;
+    }
+    return false;
+  }
+
   shouldAllowTypingNow(cmContent) {
     if (!this.isActiveEnvironment()) return true;
     if (this.settings.keyboardLocked) return false;
+    if (this.isKeyboardUp()) return true;
     if (this.settings.blockOnSelection && hasNonCollapsedDomSelection(cmContent)) return false;
     if (Date.now() < this._typingAllowedUntil && this._typingContent === cmContent) return true;
-    if (this._keyboardLikelyOpen && document.activeElement === cmContent) return true;
     return false;
   }
 
@@ -428,6 +449,7 @@ class MobileKeyboardGuardPlugin extends Plugin {
       anchorEl && typeof anchorEl.getBoundingClientRect === "function"
         ? anchorEl.getBoundingClientRect().top
         : null;
+    const keepKeyboardUp = this.isKeyboardUp();
 
     this._foldSession = {
       cmContent,
@@ -435,20 +457,27 @@ class MobileKeyboardGuardPlugin extends Plugin {
       prevScrollTop: scroller ? scroller.scrollTop : 0,
       anchorEl,
       anchorTopBefore,
+      keepKeyboardUp,
+      wasFocusedBefore: !!(cmContent && (document.activeElement === cmContent || cmContent.contains(document.activeElement))),
       startedAt: Date.now()
     };
 
-    this._typingAllowedUntil = 0;
-    this._typingContent = null;
-    this._keyboardLikelyOpen = false;
     if (this.settings.preventFoldScrollJump) {
       this._scrollLockUntil = Date.now() + 450;
     }
 
-    if (cmContent) {
-      this.setGuardMode(cmContent, "none");
+    if (!keepKeyboardUp) {
+      this._typingAllowedUntil = 0;
+      this._typingContent = null;
+      this._keyboardSessionActive = false;
+      this._keyboardLikelyOpen = false;
+      if (cmContent) {
+        this.setGuardMode(cmContent, "none");
+      }
+      this.hideVirtualKeyboardSafe();
+    } else if (cmContent) {
+      this.setGuardMode(cmContent, "text");
     }
-    this.hideVirtualKeyboardSafe();
   }
 
   finishFoldGuard() {
@@ -456,22 +485,36 @@ class MobileKeyboardGuardPlugin extends Plugin {
     if (!session) return;
 
     this.clearFoldTimers();
-    const { cmContent, scroller, prevScrollTop, anchorEl, anchorTopBefore } = session;
+    const { cmContent, scroller, prevScrollTop, anchorEl, anchorTopBefore, keepKeyboardUp, wasFocusedBefore } = session;
 
     const enforce = () => {
       if (this._unloaded || !this.isActiveEnvironment()) return;
       if (cmContent) {
-        this.setGuardMode(cmContent, "none");
-        if (document.activeElement === cmContent || cmContent.contains(document.activeElement)) {
-          this._internalFocusChange = true;
-          try {
-            cmContent.blur();
-          } finally {
-            this._internalFocusChange = false;
+        if (keepKeyboardUp && !this.settings.keyboardLocked) {
+          this.setGuardMode(cmContent, "text");
+          if (wasFocusedBefore && document.activeElement !== cmContent) {
+            this._internalFocusChange = true;
+            try {
+              cmContent.focus({ preventScroll: true });
+            } finally {
+              this._internalFocusChange = false;
+            }
           }
+        } else {
+          this.setGuardMode(cmContent, "none");
+          if (document.activeElement === cmContent || cmContent.contains(document.activeElement)) {
+            this._internalFocusChange = true;
+            try {
+              cmContent.blur();
+            } finally {
+              this._internalFocusChange = false;
+            }
+          }
+          this.hideVirtualKeyboardSafe();
         }
+      } else if (!keepKeyboardUp) {
+        this.hideVirtualKeyboardSafe();
       }
-      this.hideVirtualKeyboardSafe();
 
       if (this.settings.preventFoldScrollJump && scroller) {
         let restored = false;
@@ -527,9 +570,12 @@ class MobileKeyboardGuardPlugin extends Plugin {
 
         if (this.settings.blockOnCheckbox && this.isCheckboxTarget(target)) {
           const ctx = this.findEditorContext(target);
-          this._touchSession = { kind: "checkbox", cmContent: ctx && ctx.cmContent };
-          if (ctx && ctx.cmContent) this.setGuardMode(ctx.cmContent, "none");
-          this.hideVirtualKeyboardSafe();
+          const keepUp = this.isKeyboardUp();
+          this._touchSession = { kind: "checkbox", cmContent: ctx && ctx.cmContent, keepKeyboardUp: keepUp };
+          if (!keepUp) {
+            if (ctx && ctx.cmContent) this.setGuardMode(ctx.cmContent, "none");
+            this.hideVirtualKeyboardSafe();
+          }
           return;
         }
 
@@ -543,6 +589,7 @@ class MobileKeyboardGuardPlugin extends Plugin {
         const hadSelection = hasNonCollapsedDomSelection(ctx.cmContent);
         const wasFocused = document.activeElement === ctx.cmContent;
         const wasGuarded = ctx.cmContent.getAttribute("inputmode") === "none";
+        const keyboardWasUp = this.isKeyboardUp();
 
         this._touchSession = {
           kind: "editor",
@@ -556,11 +603,12 @@ class MobileKeyboardGuardPlugin extends Plugin {
           hadSelection,
           wasFocused,
           wasGuarded,
+          keyboardWasUp,
           isNonTypingUi: this.isNonTypingUiTarget(target)
         };
 
-        // Always keep inputmode="none" while finger goes down so long-press selection never opens IME
-        if (this.settings.blockOnSelection || this.settings.keyboardLocked) {
+        // Only enforce inputmode="none" on touchstart if keyboard is NOT already up
+        if (this.settings.keyboardLocked || (!keyboardWasUp && this.settings.blockOnSelection)) {
           this.setGuardMode(ctx.cmContent, "none");
         }
       },
@@ -597,21 +645,31 @@ class MobileKeyboardGuardPlugin extends Plugin {
         }
 
         if (session.kind === "checkbox") {
-          if (session.cmContent) {
-            this.setGuardMode(session.cmContent, "none");
-            if (document.activeElement === session.cmContent) {
-              session.cmContent.blur();
+          if (!session.keepKeyboardUp || this.settings.keyboardLocked) {
+            if (session.cmContent) {
+              this.setGuardMode(session.cmContent, "none");
+              if (document.activeElement === session.cmContent) {
+                session.cmContent.blur();
+              }
             }
+            this.hideVirtualKeyboardSafe();
           }
-          this.hideVirtualKeyboardSafe();
           return;
         }
 
         if (session.kind === "editor") {
-          const { cmContent, scroller, startScrollTop, startTime, moved, hadSelection, isNonTypingUi } = session;
+          const { cmContent, scroller, startScrollTop, startTime, moved, hadSelection, keyboardWasUp, isNonTypingUi } = session;
           const elapsed = Date.now() - startTime;
           const scrolled = scroller && Math.abs(scroller.scrollTop - startScrollTop) > 4;
           const hasSelectionNow = hasNonCollapsedDomSelection(cmContent);
+
+          // If keyboard was already up (and not locked), keep typing mode so selecting text doesn't dismiss it
+          if ((keyboardWasUp || this.isKeyboardUp()) && !this.settings.keyboardLocked) {
+            this._typingAllowedUntil = Date.now() + 900;
+            this._typingContent = cmContent;
+            this.setGuardMode(cmContent, "text");
+            return;
+          }
 
           const isCleanEditTap =
             !this.settings.keyboardLocked &&
@@ -625,10 +683,13 @@ class MobileKeyboardGuardPlugin extends Plugin {
           if (isCleanEditTap) {
             this._typingAllowedUntil = Date.now() + 900;
             this._typingContent = cmContent;
+            this._keyboardSessionActive = true;
+            this._lastTapOpenAt = Date.now();
             this.setGuardMode(cmContent, "text");
           } else {
             this._typingAllowedUntil = 0;
             this._typingContent = null;
+            this._keyboardSessionActive = false;
             this.setGuardMode(cmContent, "none");
             if (hasSelectionNow || hadSelection) {
               this.hideVirtualKeyboardSafe();
@@ -668,12 +729,14 @@ class MobileKeyboardGuardPlugin extends Plugin {
         }
 
         if (this.settings.blockOnCheckbox && this.isCheckboxTarget(target)) {
-          const ctx = this.findEditorContext(target);
-          if (ctx && ctx.cmContent) {
-            this.setGuardMode(ctx.cmContent, "none");
-            if (document.activeElement === ctx.cmContent) ctx.cmContent.blur();
+          if (!this.isKeyboardUp() || this.settings.keyboardLocked) {
+            const ctx = this.findEditorContext(target);
+            if (ctx && ctx.cmContent) {
+              this.setGuardMode(ctx.cmContent, "none");
+              if (document.activeElement === ctx.cmContent) ctx.cmContent.blur();
+            }
+            this.hideVirtualKeyboardSafe();
           }
-          this.hideVirtualKeyboardSafe();
           return;
         }
 
@@ -681,14 +744,15 @@ class MobileKeyboardGuardPlugin extends Plugin {
         if (!ctx || !ctx.cmContent) return;
 
         if (
-          Date.now() < this._typingAllowedUntil &&
-          this._typingContent === ctx.cmContent &&
           !this.settings.keyboardLocked &&
-          !(this.settings.blockOnSelection && hasNonCollapsedDomSelection(ctx.cmContent))
+          (this.isKeyboardUp() ||
+            (Date.now() < this._typingAllowedUntil &&
+              this._typingContent === ctx.cmContent &&
+              !(this.settings.blockOnSelection && hasNonCollapsedDomSelection(ctx.cmContent))))
         ) {
           this.setGuardMode(ctx.cmContent, "text");
           // If .cm-content was already focused in "none" mode, wake IME on explicit edit tap
-          if (document.activeElement === ctx.cmContent && !this._keyboardLikelyOpen) {
+          if (document.activeElement === ctx.cmContent && !this.isKeyboardUp()) {
             const shown = this.showVirtualKeyboardSafe();
             if (!shown) {
               this._internalFocusChange = true;
@@ -705,30 +769,34 @@ class MobileKeyboardGuardPlugin extends Plugin {
       { capture: true }
     );
 
-    // 3. Selection guard: anytime selection becomes non-collapsed, lock keyboard OFF without blurring selection!
+    // 3. Selection guard: only block keyboard on selection if keyboard was NOT already up
     this.registerDomEvent(document, "selectionchange", () => {
       if (!this.isActiveEnvironment() || !this.settings.blockOnSelection) return;
+      if (this.isKeyboardUp() && !this.settings.keyboardLocked) return;
       const editors = document.querySelectorAll(".cm-editor .cm-content");
       for (const cmContent of editors) {
         if (hasNonCollapsedDomSelection(cmContent)) {
           this._typingAllowedUntil = 0;
           this._typingContent = null;
+          this._keyboardSessionActive = false;
           this.setGuardMode(cmContent, "none");
           this.hideVirtualKeyboardSafe();
         }
       }
     });
 
-    // 4. Contextmenu (long-press selection on Android often fires contextmenu)
+    // 4. Contextmenu (long-press selection on Android): only block if keyboard was NOT already up
     this.registerDomEvent(
       document,
       "contextmenu",
       (ev) => {
         if (!this.isActiveEnvironment() || !this.settings.blockOnSelection) return;
+        if (this.isKeyboardUp() && !this.settings.keyboardLocked) return;
         const ctx = this.findEditorContext(ev.target);
         if (ctx && ctx.cmContent) {
           this._typingAllowedUntil = 0;
           this._typingContent = null;
+          this._keyboardSessionActive = false;
           this.setGuardMode(ctx.cmContent, "none");
           this.hideVirtualKeyboardSafe();
         }
@@ -736,7 +804,7 @@ class MobileKeyboardGuardPlugin extends Plugin {
       { capture: true }
     );
 
-    // 5. Re-arm guard on blur/focusout
+    // 5. Re-arm guard on blur/focusout (skip if we're in a keep-keyboard-up fold tap)
     this.registerDomEvent(
       document,
       "focusout",
@@ -744,8 +812,17 @@ class MobileKeyboardGuardPlugin extends Plugin {
         if (this._internalFocusChange || !this.isActiveEnvironment()) return;
         const target = ev.target;
         if (target && target.classList && target.classList.contains("cm-content")) {
+          if (
+            this._foldSession &&
+            this._foldSession.keepKeyboardUp &&
+            !this.settings.keyboardLocked &&
+            Date.now() - this._foldSession.startedAt < 600
+          ) {
+            return;
+          }
           this._typingAllowedUntil = 0;
           this._typingContent = null;
+          this._keyboardSessionActive = false;
           this._keyboardLikelyOpen = false;
           this.setGuardMode(target, "none");
         }
@@ -763,6 +840,7 @@ class MobileKeyboardGuardPlugin extends Plugin {
         if (target && target.classList && target.classList.contains("cm-content")) {
           this._typingAllowedUntil = Date.now() + 2000;
           this._typingContent = target;
+          this._keyboardSessionActive = true;
           this._keyboardLikelyOpen = true;
         }
       },
@@ -782,7 +860,7 @@ class MobileKeyboardGuardPlugin extends Plugin {
         const cmContent = cmEditor.querySelector(".cm-content");
         if (!cmContent) return;
 
-        if (!this._keyboardLikelyOpen && Date.now() > this._typingAllowedUntil) {
+        if (!this.isKeyboardUp() && Date.now() > this._typingAllowedUntil) {
           this.setGuardMode(cmContent, "none");
         }
       },
@@ -798,6 +876,8 @@ class MobileKeyboardGuardPlugin extends Plugin {
         if (Math.abs(vw - this._lastViewportWidth) > 80) {
           this._lastViewportWidth = vw;
           this._baselineViewportHeight = vh;
+          this._viewportWasShrunk = false;
+          this._keyboardSessionActive = false;
           this._keyboardLikelyOpen = false;
           return;
         }
@@ -805,12 +885,13 @@ class MobileKeyboardGuardPlugin extends Plugin {
           this._baselineViewportHeight = vh;
         }
         const delta = this._baselineViewportHeight - vh;
-        if (delta > 120) {
-          // If a fold or selection just happened while keyboard tried to open, suppress it immediately
+        if (delta > 100) {
+          this._viewportWasShrunk = true;
+          // If a fold or selection just happened while keyboard was CLOSED, suppress it
           if (
             this.settings.keyboardLocked ||
-            (this._foldSession && Date.now() - this._foldSession.startedAt < 600) ||
-            (this.settings.blockOnSelection && hasNonCollapsedDomSelection(document.activeElement))
+            (this._foldSession && !this._foldSession.keepKeyboardUp && Date.now() - this._foldSession.startedAt < 600) ||
+            (!this._keyboardLikelyOpen && this.settings.blockOnSelection && hasNonCollapsedDomSelection(document.activeElement))
           ) {
             this.hideVirtualKeyboardSafe();
             if (document.activeElement && document.activeElement.classList && document.activeElement.classList.contains("cm-content")) {
@@ -818,12 +899,36 @@ class MobileKeyboardGuardPlugin extends Plugin {
             }
           } else {
             this._keyboardLikelyOpen = true;
+            this._keyboardSessionActive = true;
           }
-        } else if (delta < 60) {
+        } else if (delta < 60 && this._viewportWasShrunk) {
+          // Keyboard actually dismissed by user (e.g. Android Back/Hide button)
+          this._viewportWasShrunk = false;
           this._keyboardLikelyOpen = false;
-          if (Date.now() > this._typingAllowedUntil) {
-            this.syncAllEditors();
-          }
+          this._keyboardSessionActive = false;
+          this._typingAllowedUntil = 0;
+          this._typingContent = null;
+          this.syncAllEditors();
+        }
+      });
+    }
+
+    if (typeof navigator !== "undefined" && navigator.virtualKeyboard && typeof navigator.virtualKeyboard.addEventListener === "function") {
+      this.registerDomEvent(navigator.virtualKeyboard, "geometrychange", () => {
+        if (!this.isActiveEnvironment()) return;
+        const rect = navigator.virtualKeyboard.boundingRect;
+        const h = rect ? rect.height : 0;
+        if (h > 0) {
+          this._vkOverlayWasOpen = true;
+          this._keyboardLikelyOpen = true;
+          this._keyboardSessionActive = true;
+        } else if (this._vkOverlayWasOpen) {
+          this._vkOverlayWasOpen = false;
+          this._keyboardLikelyOpen = false;
+          this._keyboardSessionActive = false;
+          this._typingAllowedUntil = 0;
+          this._typingContent = null;
+          this.syncAllEditors();
         }
       });
     }
@@ -901,6 +1006,8 @@ class MobileKeyboardGuardPlugin extends Plugin {
     this.settings.keyboardLocked = false;
     this._typingAllowedUntil = Date.now() + 3000;
     this._typingContent = cmContent;
+    this._keyboardSessionActive = true;
+    this._lastTapOpenAt = Date.now();
     this.setGuardMode(cmContent, "text");
     this.saveSettings();
 
