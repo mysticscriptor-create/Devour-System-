@@ -1,0 +1,13 @@
+/* Mobile Keyboard Guard — minimal non-intrusive indicator styles */
+
+.mkg-lock-action.is-locked {
+  color: var(--interactive-accent, #e4b663) !important;
+}
+
+.mkg-lock-action.is-locked svg {
+  opacity: 1;
+}
+
+body.mkg-keyboard-locked .cm-editor .cm-cursorLayer {
+  opacity: 0.45;
+}

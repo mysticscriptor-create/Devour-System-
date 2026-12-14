@@ -1,0 +1,9 @@
+{
+  "id": "mobile-keyboard-guard",
+  "name": "Mobile Keyboard Guard",
+  "version": "1.0.0",
+  "minAppVersion": "1.11.0",
+  "description": "Prevents the mobile virtual keyboard from popping up and jumping to the caret when selecting text or collapsing/expanding headings.",
+  "author": "Custom Vault",
+  "isDesktopOnly": false
+}
