@@ -108,6 +108,586 @@ DEVOUR.utils.saveConfig = async function(filename, data) {
   }
 };
 
+// ── 3d. SHARED CURRENCY, PRICING & PAY-IN UTILITIES ──────────
+DEVOUR.utils._CURR_META = {
+  "CORE▣": { label: "Dungeon Core", plural: "Dungeon Cores", shortLabel: "Core",   symbol: "▣", cls: "price-core",         physical: true,  nationalOnly: true  },
+  "HIGH◈": { label: "High Crystal", plural: "High Crystals", shortLabel: "High ◈", symbol: "◈", cls: "price-crystal-high", physical: true,  nationalOnly: false },
+  "MID◈":  { label: "Mid Crystal",  plural: "Mid Crystals",  shortLabel: "Mid ◈",  symbol: "◈", cls: "price-crystal-mid",  physical: true,  nationalOnly: false },
+  "LOW◈":  { label: "Low Crystal",  plural: "Low Crystals",  shortLabel: "Low ◈",  symbol: "◈", cls: "price-crystal-low",  physical: true,  nationalOnly: false },
+  "CRED":  { label: "Credits",      plural: "Credits",       shortLabel: "₵",      symbol: "₵", cls: "price-credit",       physical: false, nationalOnly: false }
+};
+
+DEVOUR.utils._DEFAULT_CONVERSION_TABLE = [
+  { code: "VOID✦", name: "Void Shard",   rate: 500000000000, provisional: true },
+  { code: "CORE▣", name: "Dungeon Core", rate: 500000000 },
+  { code: "HIGH◈", name: "High Essence", rate: 100000000 },
+  { code: "MID◈",  name: "Mid Essence",  rate: 1000000 },
+  { code: "LOW◈",  name: "Low Essence",  rate: 10000 },
+  { code: "CRED",  name: "Credits",      rate: 1 }
+];
+
+DEVOUR.utils._PRICE_MODS = {
+  ROUTE_MUL: {0:1.00,1:1.10,2:1.30,3:1.60,4:2.00,5:2.60},
+  PHASE_MOD: {"-":0.80,"":1.00,"+":1.25,"++":1.50,"+++":2.00},
+  RARITY_MOD: {
+    "Common":1.0,"Uncommon":1.5,"Rare":3.0,
+    "Epic":6.0,"Legendary":15.0,"Unique":40.0,"Mythic":100.0
+  },
+  BM_MULT: {
+    "bm-low":1.30,"bm-mid":1.60,"bm-high":2.20,
+    "bm-critical":3.50,"bm-foreign":2.80
+  },
+  BM_CRITICAL_FLOOR: 5000000,
+  GRAY_DISCOUNT: 0.65
+};
+
+DEVOUR.utils.getCurrencyDenominations = function(opts) {
+  opts = opts || {};
+  var cfg = DEVOUR.cfg.currency;
+  var rawTable = (cfg && Array.isArray(cfg.conversion_table) && cfg.conversion_table.length)
+    ? cfg.conversion_table
+    : DEVOUR.utils._DEFAULT_CONVERSION_TABLE;
+  var allowCores = opts.allowCores === true;
+  var includeAllCores = opts.includeCores === true;
+  var list = [];
+
+  for (var i = 0; i < rawTable.length; i++) {
+    var row = rawTable[i];
+    if (!row || row.provisional === true) continue;
+    var rate = Number(row.rate || row.to_credits);
+    if (!rate || !isFinite(rate) || rate <= 0) continue;
+    var meta = DEVOUR.utils._CURR_META[row.code];
+    if (!meta) {
+      meta = {
+        label: row.name || row.code,
+        plural: (row.name || row.code) + "s",
+        shortLabel: row.code,
+        symbol: row.code,
+        cls: "price-credit",
+        physical: rate > 1,
+        nationalOnly: false
+      };
+    }
+    if (row.code === "CORE▣" && !allowCores && !includeAllCores) continue;
+    list.push({
+      code: row.code,
+      name: row.name || meta.label,
+      label: meta.label,
+      plural: meta.plural,
+      shortLabel: meta.shortLabel,
+      symbol: meta.symbol,
+      rate: Math.round(rate),
+      cls: meta.cls,
+      physical: meta.physical,
+      nationalOnly: meta.nationalOnly
+    });
+  }
+
+  // Ensure Credits baseline always exists
+  var hasCred = false;
+  for (var j = 0; j < list.length; j++) {
+    if (list[j].code === "CRED") { hasCred = true; break; }
+  }
+  if (!hasCred) {
+    list.push({
+      code: "CRED", name: "Credits", label: "Credits", plural: "Credits",
+      shortLabel: "₵", symbol: "₵", rate: 1, cls: "price-credit",
+      physical: false, nationalOnly: false
+    });
+  }
+
+  list.sort(function(a, b) { return b.rate - a.rate; });
+  return list;
+};
+
+DEVOUR.utils.getCoreRate = function() {
+  var denoms = DEVOUR.utils.getCurrencyDenominations({ includeCores: true });
+  for (var i = 0; i < denoms.length; i++) {
+    if (denoms[i].code === "CORE▣") return denoms[i].rate;
+  }
+  return 500000000;
+};
+
+DEVOUR.utils.formatUSD = function(rawCredits) {
+  var cfg = DEVOUR.cfg.currency;
+  var rate = (cfg && typeof cfg.credit_usd === "number" && cfg.credit_usd > 0) ? cfg.credit_usd : 0.50;
+  var uv = Math.max(0, Number(rawCredits) || 0) * rate;
+  if      (uv >= 1000000000) return "$" + (uv / 1000000000).toFixed(1) + "B";
+  else if (uv >= 1000000)    return "$" + (uv / 1000000).toFixed(1) + "M";
+  else if (uv >= 1000)       return "$" + Math.round(uv / 1000) + "K";
+  else                       return "$" + Math.round(uv).toLocaleString();
+};
+
+DEVOUR.utils.formatDenomPart = function(part, compact) {
+  var countStr = part.count.toLocaleString();
+  if (part.code === "CRED") {
+    return countStr + " ₵";
+  }
+  if (compact) {
+    return countStr + " " + part.shortLabel;
+  }
+  return countStr + " " + (part.count === 1 ? part.label : part.plural);
+};
+
+DEVOUR.utils.calcPaymentBreakdown = function(rawCredits, startDenomCode, opts) {
+  opts = opts || {};
+  var total = Math.max(0, Math.round(Number(rawCredits) || 0));
+  var code = startDenomCode || "BEST";
+  var includeCores = (opts.allowCores === true) || (code === "CORE▣");
+  var denoms = DEVOUR.utils.getCurrencyDenominations({ allowCores: opts.allowCores === true, includeCores: includeCores });
+
+  if (total === 0) {
+    return {
+      total: 0,
+      startCode: code,
+      parts: [],
+      text: "0 ₵",
+      compactText: "0 ₵",
+      html: '<span class="price-credit">0 ₵</span>',
+      compactHtml: '<span class="price-credit">0 ₵</span>'
+    };
+  }
+
+  var maxRate = Infinity;
+  if (code !== "BEST") {
+    var matched = null;
+    for (var mi = 0; mi < denoms.length; mi++) {
+      if (denoms[mi].code === code) { matched = denoms[mi]; break; }
+    }
+    if (matched) maxRate = matched.rate;
+  }
+
+  var remaining = total;
+  var parts = [];
+  for (var i = 0; i < denoms.length; i++) {
+    var d = denoms[i];
+    if (d.rate > maxRate) continue;
+    if (d.rate === 1) {
+      if (remaining > 0) {
+        parts.push({
+          code: d.code, count: remaining, rate: 1, label: d.label,
+          plural: d.plural, shortLabel: d.shortLabel, symbol: d.symbol,
+          cls: d.cls, nationalOnly: d.nationalOnly
+        });
+        remaining = 0;
+      }
+    } else if (remaining >= d.rate) {
+      var count = Math.floor(remaining / d.rate);
+      if (count > 0) {
+        parts.push({
+          code: d.code, count: count, rate: d.rate, label: d.label,
+          plural: d.plural, shortLabel: d.shortLabel, symbol: d.symbol,
+          cls: d.cls, nationalOnly: d.nationalOnly
+        });
+        remaining -= count * d.rate;
+      }
+    }
+  }
+
+  var textArr = [];
+  var compactArr = [];
+  var htmlArr = [];
+  var compactHtmlArr = [];
+  for (var p = 0; p < parts.length; p++) {
+    var pt = parts[p];
+    var fullTxt = DEVOUR.utils.formatDenomPart(pt, false);
+    var cmpTxt = DEVOUR.utils.formatDenomPart(pt, true);
+    textArr.push(fullTxt);
+    compactArr.push(cmpTxt);
+    htmlArr.push('<span class="dv-pay-part ' + pt.cls + '">' + esc(fullTxt) + '</span>');
+    compactHtmlArr.push('<span class="' + pt.cls + '">' + esc(cmpTxt) + '</span>');
+  }
+
+  return {
+    total: total,
+    startCode: code,
+    parts: parts,
+    text: textArr.join(" + "),
+    compactText: compactArr.join(" + "),
+    html: htmlArr.join('<span class="dv-pay-plus"> + </span>'),
+    compactHtml: compactHtmlArr.join('<span class="dv-pay-plus"> + </span>')
+  };
+};
+
+DEVOUR.utils.formatPrice = function(rawCredits, showUSD, opts) {
+  opts = opts || {};
+  var total = Math.max(0, Math.round(Number(rawCredits) || 0));
+  var allowCores = opts.allowCores === true;
+  var creditsText = total.toLocaleString() + " ₵";
+  var breakdown = DEVOUR.utils.calcPaymentBreakdown(total, "BEST", { allowCores: allowCores });
+  var lead = breakdown.parts[0] || {
+    code: "CRED", count: total, label: "Credits", plural: "Credits",
+    shortLabel: "₵", cls: "price-credit"
+  };
+
+  var maxParts = opts.maxCompactParts || 2;
+  var compactParts = breakdown.parts.slice(0, maxParts);
+  var compactPartsHtml = [];
+  for (var i = 0; i < compactParts.length; i++) {
+    var pt = compactParts[i];
+    compactPartsHtml.push('<span class="' + pt.cls + '">' + esc(DEVOUR.utils.formatDenomPart(pt, true)) + '</span>');
+  }
+  var hasMore = breakdown.parts.length > maxParts;
+  var equivHtml = "";
+  if (breakdown.parts.length > 0 && lead.code !== "CRED") {
+    equivHtml = compactPartsHtml.join('<span class="dv-pay-plus"> + </span>') +
+      (hasMore ? '<span class="dv-pay-more"> + …</span>' : '');
+  }
+
+  var result = {
+    raw: total,
+    creditsText: creditsText,
+    amount: lead.count.toLocaleString(),
+    symbol: lead.code === "CRED" ? "₵" : (lead.count === 1 ? lead.label : lead.plural),
+    short: lead.code === "CRED" ? "₵" : lead.shortLabel,
+    cls: lead.cls,
+    leadCode: lead.code,
+    breakdown: breakdown,
+    equivHtml: equivHtml,
+    hasCrystalOrCore: lead.code !== "CRED"
+  };
+
+  if (showUSD) {
+    result.usd = DEVOUR.utils.formatUSD(total);
+  }
+  return result;
+};
+
+DEVOUR.utils.isRoutePair = function(pairs, a, b) {
+  if (!pairs || !pairs.length) return false;
+  for (var i = 0; i < pairs.length; i++) {
+    if ((pairs[i][0] === a && pairs[i][1] === b) || (pairs[i][1] === a && pairs[i][0] === b)) return true;
+  }
+  return false;
+};
+
+DEVOUR.utils.getRouteCost = function(o, d) {
+  if (!o || !d || o === d) return 0;
+  var rc = DEVOUR.cfg.regions || {};
+  var routes = rc.trade_routes || {};
+  var cost = (routes[o] && routes[o][d] !== undefined) ? routes[o][d] : 3;
+  if (DEVOUR.utils.isRoutePair(rc.tunnel_benefit_pairs || [], o, d)) {
+    cost = Math.max(1, cost - 1);
+  }
+  return cost;
+};
+
+DEVOUR.utils.calcItemPrice = function(item, region, ws, shopMod) {
+  var sv = (item && item.starting_value && Number(item.starting_value) > 0)
+    ? Number(item.starting_value) : 0;
+  if (!sv) return 0;
+  var M = DEVOUR.utils._PRICE_MODS;
+  var rc = DEVOUR.cfg.regions || {};
+  var pm = M.PHASE_MOD[item.phase || ""] || 1.0;
+  var rar = M.RARITY_MOD[item.rarity || "Common"] || 1.0;
+  var orig = item.origin || "Aethelgard Reach";
+  var cost = DEVOUR.utils.getRouteCost(orig, region);
+  var rm2 = M.ROUTE_MUL[cost] || 1.0;
+  var sc = orig !== region ? ((rc.scarcity && rc.scarcity[orig]) || 1.0) : 1.0;
+  var wf = (ws && ws.category_flux && ws.category_flux[item.major_cat]) || 1.0;
+  var sm = (shopMod !== undefined && shopMod !== null) ? (1 + shopMod / 100) : 1.0;
+  var p = sv * pm * rar * rm2 * sc * wf * sm;
+  if (item.bm_tier) {
+    p *= M.BM_MULT[item.bm_tier] || 1.0;
+    p *= (ws && ws.bm_tier_flux && ws.bm_tier_flux[item.bm_tier]) || 1.0;
+  }
+  if (item.bm_tier === "bm-critical") p = Math.max(p, M.BM_CRITICAL_FLOOR);
+  return Math.round(p);
+};
+
+DEVOUR.utils.getPayInOptions = function(rawCredits, opts) {
+  opts = opts || {};
+  var total = Math.max(0, Math.round(Number(rawCredits) || 0));
+  var allowCores = opts.allowCores === true;
+  var coreRate = DEVOUR.utils.getCoreRate();
+  var showCoreOpt = allowCores || total >= coreRate;
+  var denoms = DEVOUR.utils.getCurrencyDenominations({ allowCores: allowCores, includeCores: showCoreOpt });
+
+  var options = [{ code: "BEST", label: "Best mix", cls: "price-credit", nationalOnly: false }];
+  for (var i = 0; i < denoms.length; i++) {
+    var d = denoms[i];
+    if (d.code === "CRED") {
+      options.push({ code: "CRED", label: "Credits", cls: d.cls, nationalOnly: false });
+    } else if (d.code === "CORE▣") {
+      if (showCoreOpt && total >= d.rate) {
+        options.push({ code: "CORE▣", label: "Core ▣", cls: d.cls, nationalOnly: !allowCores });
+      }
+    } else if (total >= d.rate) {
+      options.push({ code: d.code, label: d.shortLabel, cls: d.cls, nationalOnly: false });
+    }
+  }
+  return options;
+};
+
+DEVOUR.utils.renderPayInBlock = function(rawCredits, opts) {
+  opts = opts || {};
+  var total = Math.max(0, Math.round(Number(rawCredits) || 0));
+  if (!total) return "";
+  var allowCores = opts.allowCores === true;
+  var payOpts = DEVOUR.utils.getPayInOptions(total, { allowCores: allowCores });
+  if (payOpts.length <= 2) {
+    // Only Best mix + Credits (price below 1 Low Crystal)
+    return '<div class="dv-payin-wrap">' +
+      '<div class="dv-payin-head">Payment breakdown</div>' +
+      '<div class="dv-payin-result"><span class="dv-pay-part price-credit">' + esc(total.toLocaleString() + " ₵") + '</span></div>' +
+    '</div>';
+  }
+
+  var initial = opts.initialCode || "BEST";
+  var btns = "";
+  for (var i = 0; i < payOpts.length; i++) {
+    var o = payOpts[i];
+    btns += '<button type="button" class="dv-payin-btn ' + o.cls + (o.code === initial ? ' active' : '') +
+      '" data-pay-code="' + esc(o.code) + '"' +
+      (o.nationalOnly ? ' data-national-only="1"' : '') + '>' +
+      esc(o.label) + '</button>';
+  }
+
+  var bd = DEVOUR.utils.calcPaymentBreakdown(total, initial, { allowCores: allowCores });
+  var note = "";
+  if (initial === "CORE▣" && !allowCores) {
+    note = '<div class="dv-payin-note">Equivalent only — Dungeon Cores are restricted to national-level transactions unless accepted by the merchant.</div>';
+  } else if (opts.shopMod && opts.shopMod !== 0) {
+    note = '<div class="dv-payin-note">Includes ' + (opts.shopMod > 0 ? '+' : '') + opts.shopMod + '% shop modifier. Exact total: ' + esc(total.toLocaleString() + " ₵") + '</div>';
+  }
+
+  return '<div class="dv-payin-wrap" data-payin-total="' + total + '" data-allow-cores="' + (allowCores ? '1' : '0') + '">' +
+    '<div class="dv-payin-head">Pay in <span class="dv-payin-sub">exact whole units</span></div>' +
+    '<div class="dv-payin-tabs">' + btns + '</div>' +
+    '<div class="dv-payin-result">' + bd.html + '</div>' +
+    '<div class="dv-payin-note-slot">' + note + '</div>' +
+  '</div>';
+};
+
+DEVOUR.utils.bindPayInBlock = function(rootEl, rawCredits, opts) {
+  if (!rootEl) return;
+  opts = opts || {};
+  var wrap = rootEl.querySelector ? rootEl.querySelector(".dv-payin-wrap[data-payin-total]") : null;
+  if (!wrap) return;
+  var total = Number(wrap.getAttribute("data-payin-total")) || Math.round(Number(rawCredits) || 0);
+  var allowCores = wrap.getAttribute("data-allow-cores") === "1";
+  var resEl = wrap.querySelector(".dv-payin-result");
+  var noteEl = wrap.querySelector(".dv-payin-note-slot");
+  var btns = wrap.querySelectorAll(".dv-payin-btn");
+
+  btns.forEach(function(btn) {
+    btn.addEventListener("click", function() {
+      var code = btn.getAttribute("data-pay-code") || "BEST";
+      btns.forEach(function(b) { b.classList.remove("active"); });
+      btn.classList.add("active");
+      var bd = DEVOUR.utils.calcPaymentBreakdown(total, code, { allowCores: allowCores });
+      if (resEl) resEl.innerHTML = bd.html;
+      if (noteEl) {
+        if (code === "CORE▣" && !allowCores) {
+          noteEl.innerHTML = '<div class="dv-payin-note">Equivalent only — Dungeon Cores are restricted to national-level transactions unless accepted by the merchant.</div>';
+        } else {
+          noteEl.innerHTML = '<div class="dv-payin-note">Exact total: ' + esc(total.toLocaleString() + " ₵") + '</div>';
+        }
+      }
+    });
+  });
+};
+
+DEVOUR.utils.ensurePopupStyles = function() {
+  if (document.getElementById("dv-popup-styles")) return;
+  var styleEl = document.createElement("style");
+  styleEl.id = "dv-popup-styles";
+  styleEl.textContent = [
+    ".dv-popup-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.68);z-index:9999;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .18s ease;}",
+    ".dv-popup-overlay.dv-popup-in{opacity:1;}",
+    ".dv-popup-panel{background:var(--background-primary,#11161f);border:1px solid #2a3a4a;border-radius:10px;width:min(700px,94vw);max-height:88vh;overflow-y:auto;box-shadow:0 8px 40px rgba(0,0,0,0.72);display:flex;flex-direction:column;transform:translateY(12px);transition:transform .18s ease;}",
+    ".dv-popup-overlay.dv-popup-in .dv-popup-panel{transform:translateY(0);}",
+    ".pop-header{display:flex;align-items:flex-start;justify-content:space-between;padding:18px 20px 14px;border-bottom:1px solid #1e2e3e;gap:10px;}",
+    ".pop-header-left{display:flex;flex-direction:column;gap:6px;}",
+    ".pop-name{font-size:1.15em;font-weight:700;color:var(--text-normal,#cdd6e0);line-height:1.25;}",
+    ".pop-meta{display:flex;flex-wrap:wrap;gap:5px;align-items:center;}",
+    ".pop-close{background:none;border:none;color:#607080;font-size:1.15em;cursor:pointer;padding:2px 6px;border-radius:4px;line-height:1;transition:color .1s;flex-shrink:0;}",
+    ".pop-close:hover{color:#cdd6e0;}",
+    ".pop-body{display:grid;grid-template-columns:1fr 1fr;gap:0;padding:14px 20px;}",
+    "@media(max-width:560px){.pop-body{grid-template-columns:1fr;padding:12px 14px;}.pop-col+.pop-col{padding-left:0!important;border-left:none!important;margin-top:8px;padding-top:8px;border-top:1px solid #1e2e3e;}}",
+    ".pop-col{display:flex;flex-direction:column;gap:6px;padding-right:12px;}",
+    ".pop-col+.pop-col{padding-right:0;padding-left:12px;border-left:1px solid #1e2e3e;}",
+    ".pop-section-title{font-size:0.7em;letter-spacing:.08em;text-transform:uppercase;color:#68788a;margin:8px 0 3px;font-weight:600;}",
+    ".pop-detail-row{display:flex;align-items:center;gap:8px;padding:3px 0;border-bottom:1px solid #111a22;}",
+    ".pop-detail-label{font-size:0.78em;color:#687a8c;min-width:90px;flex-shrink:0;}",
+    ".pop-detail-val{font-size:0.82em;color:#a8bdd0;display:flex;align-items:center;gap:4px;flex-wrap:wrap;}",
+    ".pop-price-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid #111a22;flex-wrap:wrap;}",
+    ".pop-price-label{font-size:0.78em;color:#687a8c;flex-shrink:0;}",
+    ".pop-price-val-wrap{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;justify-content:flex-end;text-align:right;}",
+    ".pop-price-val{font-size:0.98em;font-weight:700;font-family:var(--dv-font-mono,monospace);}",
+    ".pop-payin-block{padding:6px 20px 14px;border-top:1px solid #1e2e3e;}",
+    ".dv-payin-wrap{display:flex;flex-direction:column;gap:8px;margin-top:6px;}",
+    ".dv-payin-head{font-size:0.72em;letter-spacing:.08em;text-transform:uppercase;color:#7a8da0;font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:8px;}",
+    ".dv-payin-sub{font-size:0.9em;letter-spacing:.04em;text-transform:none;color:#556677;font-weight:400;}",
+    ".dv-payin-tabs{display:flex;flex-wrap:wrap;gap:6px;}",
+    ".dv-payin-btn{background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.12);border-radius:4px;padding:5px 10px;font-family:var(--dv-font-mono,monospace);font-size:11px;cursor:pointer;transition:background .12s,border-color .12s,box-shadow .12s;min-height:32px;}",
+    ".dv-payin-btn:hover{background:rgba(255,255,255,0.07);border-color:currentColor;}",
+    ".dv-payin-btn.active{background:rgba(255,255,255,0.09);border-color:currentColor;box-shadow:0 0 10px currentColor;font-weight:700;}",
+    ".dv-payin-result{padding:10px 12px;border-radius:6px;background:rgba(0,0,0,0.28);border:1px solid rgba(255,255,255,0.07);font-family:var(--dv-font-mono,monospace);font-size:13px;font-weight:600;display:flex;flex-wrap:wrap;align-items:center;gap:4px;line-height:1.5;}",
+    ".dv-pay-plus{color:#5a6a7a;font-weight:400;}",
+    ".dv-pay-more{color:#6a7a8c;font-size:0.9em;}",
+    ".dv-payin-note{font-size:10px;color:#6f8092;font-family:var(--dv-font-mono,monospace);line-height:1.4;}",
+    ".pop-desc-block{padding:6px 20px 14px;border-top:1px solid #1e2e3e;}",
+    ".pop-desc{font-size:0.84em;color:#8fa4b8;line-height:1.6;margin-top:4px;}",
+    ".pop-footer{padding:12px 20px;border-top:1px solid #1e2e3e;display:flex;justify-content:flex-end;}",
+    ".pop-open-link{font-size:0.8em;color:#4a8fff;text-decoration:none;opacity:0.85;transition:opacity .1s;}",
+    ".pop-open-link:hover{opacity:1;}",
+    ".item-card[data-item-path]{cursor:pointer;transition:border-color .12s,box-shadow .12s;}",
+    ".item-card[data-item-path]:hover{border-color:#2a4a6a;box-shadow:0 2px 12px rgba(0,0,0,0.4);}"
+  ].join("\n");
+  document.head.appendChild(styleEl);
+};
+
+DEVOUR.utils.openItemPopup = function(item, opts) {
+  opts = opts || {};
+  DEVOUR.utils.ensurePopupStyles();
+
+  var existing = document.getElementById("dv-item-popup-overlay");
+  if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+
+  var viewRegion = opts.region || "Aethelgard Reach";
+  var ws = opts.ws || ((DEVOUR.cfg.world && DEVOUR.cfg.world.world_states && DEVOUR.cfg.world.world_states["Stable"]) || {});
+  var showUSD = !!opts.showUSD;
+  var shopMod = (opts.shopMod !== undefined && opts.shopMod !== null) ? opts.shopMod : 0;
+  var allowCores = opts.allowCores === true || item.accept_cores === true || item.allow_cores === true;
+  var orig = item.origin || "Aethelgard Reach";
+  var cost = DEVOUR.utils.getRouteCost(orig, viewRegion);
+  var rawLocal = DEVOUR.utils.calcItemPrice(item, viewRegion, ws, shopMod);
+  var rawOrig = DEVOUR.utils.calcItemPrice(item, orig, ws, 0);
+  var grayDiscount = DEVOUR.utils._PRICE_MODS.GRAY_DISCOUNT;
+
+  var RANK_COLORS = {"F":"#888","E":"#4aaa4a","D":"#4a8fff","C":"#cc44cc","B":"#ff8c00","A":"#ff4444","S":"#ffdd00","SS":"#ff88ff","SSS":"#00ffee"};
+  var RARITY_COLORS = {"Common":"#607080","Uncommon":"#4a9a4a","Rare":"#4a8fff","Epic":"#aa44cc","Legendary":"#ff8c00","Unique":"#ff4444","Mythic":"#00ffee"};
+
+  function rBadge(rank) {
+    if (!rank) return "";
+    var c = RANK_COLORS[String(rank).toUpperCase()] || "#888";
+    return '<span class="badge rank-badge" style="color:' + c + ';border-color:' + c + '50;background:' + c + '12">' + esc(rank) + '</span>';
+  }
+  function pBadge(ph) {
+    if (!ph) return "";
+    var m = {"-":"#888","+":"#4aaa4a","++":"#ff8c00","+++":"#ff4444"};
+    return '<span class="badge phase-badge" style="color:' + (m[ph] || "#888") + '">' + esc(ph) + '</span>';
+  }
+  function rarTag(rar) {
+    if (!rar) return "";
+    var c = RARITY_COLORS[rar] || "#607080";
+    return '<span class="tag-rarity" style="color:' + c + '">' + esc(rar) + '</span>';
+  }
+  function lyrBadge(lyr) {
+    var labels = {"legal":"Legal","gray":"Gray","bm-low":"Street BM","bm-mid":"Mid BM","bm-high":"Deep BM","bm-critical":"CRITICAL","bm-foreign":"Foreign"};
+    return '<span class="layer-badge layer-' + esc(lyr || "legal") + '">' + esc(labels[lyr] || lyr || "Legal") + '</span>';
+  }
+  function dPips(c) {
+    var h = "";
+    for (var i = 1; i <= 5; i++) h += '<span class="dpip ' + (i <= c ? "dpip-on" : "dpip-off") + '"></span>';
+    return '<span class="dist-pips">' + h + '</span>';
+  }
+
+  var layer = item.bm_tier ? item.bm_tier : (item.market_legal ? "legal" : (item.market_gray ? "gray" : "bm-low"));
+
+  var priceBlock = "";
+  if (!rawLocal) {
+    priceBlock = '<span class="price-missing">— no value set —</span>';
+  } else {
+    var usdStr = showUSD ? DEVOUR.utils.formatUSD(rawLocal) : "";
+    priceBlock = '<div class="pop-price-row">' +
+      '<span class="pop-price-label">' + esc(opts.priceLabel || ("Price (" + viewRegion + ")")) + '</span>' +
+      '<span class="pop-price-val-wrap">' +
+        '<span class="price-credit pop-price-val">' + esc(rawLocal.toLocaleString() + " ₵") + '</span>' +
+        (usdStr ? '<span class="price-usd">' + esc(usdStr) + '</span>' : '') +
+      '</span>' +
+    '</div>';
+    if (orig !== viewRegion && rawOrig) {
+      priceBlock += '<div class="pop-price-row">' +
+        '<span class="pop-price-label">Source (' + esc(orig) + ')</span>' +
+        '<span class="pop-price-val-wrap"><span class="price-credit pop-price-val" style="opacity:0.8">' + esc(rawOrig.toLocaleString() + " ₵") + '</span></span>' +
+      '</div>';
+    }
+    if (item.market_legal && item.market_gray) {
+      var grayRaw = Math.round(rawLocal * grayDiscount);
+      priceBlock += '<div class="pop-price-row">' +
+        '<span class="pop-price-label">Gray market</span>' +
+        '<span class="pop-price-val-wrap"><span class="price-credit pop-price-val" style="opacity:0.75">' + esc(grayRaw.toLocaleString() + " ₵") + '</span></span>' +
+      '</div>';
+    }
+  }
+
+  var mkts = [];
+  if (item.market_legal) mkts.push('<span class="layer-badge layer-legal">Legal</span>');
+  if (item.market_gray)  mkts.push('<span class="layer-badge layer-gray">Gray</span>');
+  if (item.market_black && item.bm_tier) mkts.push(lyrBadge(item.bm_tier));
+  var mktRow = mkts.join(" ") || '<span class="layer-badge layer-gray">Unknown</span>';
+
+  var routeRow = orig !== viewRegion
+    ? '<div class="pop-detail-row"><span class="pop-detail-label">Trade route</span><span class="pop-detail-val">' + dPips(cost) + (opts.routeTag ? ' ' + opts.routeTag : '') + '</span></div>'
+    : '';
+
+  var commBlock = item.commission
+    ? '<div class="pop-section-title">Contract Details</div>' +
+      (item.difficulty ? '<div class="pop-detail-row"><span class="pop-detail-label">Min Rank</span><span class="pop-detail-val">' + rBadge(item.difficulty) + '</span></div>' : '') +
+      (item.poster     ? '<div class="pop-detail-row"><span class="pop-detail-label">Posted by</span><span class="pop-detail-val">' + esc(item.poster) + '</span></div>' : '')
+    : '';
+
+  var payInBlock = rawLocal
+    ? '<div class="pop-payin-block">' + DEVOUR.utils.renderPayInBlock(rawLocal, { allowCores: allowCores, shopMod: shopMod }) + '</div>'
+    : '';
+
+  var descBlock = item.description
+    ? '<div class="pop-desc-block"><div class="pop-section-title">Description</div><div class="pop-desc">' + esc(item.description) + '</div></div>'
+    : '';
+
+  var catLine = item.sub_cat ? item.major_cat + ' › ' + item.sub_cat : item.major_cat;
+  var overlay = document.createElement("div");
+  overlay.id = "dv-item-popup-overlay";
+  overlay.className = "dv-popup-overlay";
+  overlay.innerHTML =
+    '<div class="dv-popup-panel" id="dv-popup-panel">' +
+      '<div class="pop-header">' +
+        '<div class="pop-header-left">' +
+          '<div class="pop-name">' + esc(item.name) + (item.lore_hidden ? ' <span class="hidden-tag">HIDDEN</span>' : '') + '</div>' +
+          '<div class="pop-meta">' + rBadge(item.rank) + ' ' + pBadge(item.phase) + ' ' + rarTag(item.rarity) + ' ' + lyrBadge(layer) + '</div>' +
+        '</div>' +
+        '<button class="pop-close" id="dv-popup-close" type="button">✕</button>' +
+      '</div>' +
+      '<div class="pop-body">' +
+        '<div class="pop-col">' +
+          '<div class="pop-section-title">Origin & Category</div>' +
+          '<div class="pop-detail-row"><span class="pop-detail-label">Origin</span><span class="pop-detail-val">' + esc(orig) + '</span></div>' +
+          '<div class="pop-detail-row"><span class="pop-detail-label">Category</span><span class="pop-detail-val">' + esc(catLine) + '</span></div>' +
+          '<div class="pop-detail-row"><span class="pop-detail-label">Rank</span><span class="pop-detail-val">' + rBadge(item.rank) + (item.phase ? ' ' + pBadge(item.phase) : '') + '</span></div>' +
+          '<div class="pop-detail-row"><span class="pop-detail-label">Rarity</span><span class="pop-detail-val">' + rarTag(item.rarity) + '</span></div>' +
+          routeRow + commBlock +
+        '</div>' +
+        '<div class="pop-col">' +
+          '<div class="pop-section-title">Market & Pricing</div>' +
+          '<div class="pop-detail-row"><span class="pop-detail-label">Available</span><span class="pop-detail-val">' + mktRow + '</span></div>' +
+          (shopMod ? '<div class="pop-detail-row"><span class="pop-detail-label">Shop modifier</span><span class="pop-detail-val">' + (shopMod > 0 ? '+' : '') + shopMod + '%</span></div>' : '') +
+          priceBlock +
+        '</div>' +
+      '</div>' +
+      payInBlock +
+      descBlock +
+      '<div class="pop-footer"><a class="pop-open-link" href="' + esc(item.path) + '">Open in vault ↗</a></div>' +
+    '</div>';
+
+  document.body.appendChild(overlay);
+  if (rawLocal) DEVOUR.utils.bindPayInBlock(overlay, rawLocal, { allowCores: allowCores, shopMod: shopMod });
+
+  function closePopup() {
+    if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+    document.removeEventListener("keydown", onKey);
+  }
+  function onKey(e) {
+    if (e.key === "Escape") closePopup();
+  }
+  overlay.addEventListener("click", function(e) { if (e.target === overlay) closePopup(); });
+  var closeBtn = overlay.querySelector("#dv-popup-close");
+  if (closeBtn) closeBtn.addEventListener("click", closePopup);
+  document.addEventListener("keydown", onKey);
+  requestAnimationFrame(function() { overlay.classList.add("dv-popup-in"); });
+};
+
 // ── 3b. CUSTOM SELECT UTILITY ────────────────────────────────
 // Replaces ALL native <select class="mkt-sel"> elements found
 // inside a container with fully styled custom dropdowns.

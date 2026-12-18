@@ -136,32 +136,8 @@ function clrIdx(rank) { return CLEARANCE_RANKS.indexOf((rank || "F").toUpperCase
 function isRedacted(rank, clrLvl) { return clrIdx(rank) > clrIdx(clrLvl); }
 
 // ── PRICING ──────────────────────────────────────────────────
-function formatPrice(raw, showUSD) {
-  var result;
-  if (raw < 10000) {
-    result = {amount: Math.round(raw).toLocaleString(), symbol: "credits", short: "c", cls: "price-credit"};
-  } else if (raw < 500000000) {
-    var c = raw / 10000;
-    var g = c >= 1000 ? "High" : c >= 100 ? "Mid" : "Low";
-    result = {
-      amount: c < 10 ? c.toFixed(2) : Math.round(c).toLocaleString(),
-      symbol: g + " Crystal", short: g + " c", cls: "price-crystal"
-    };
-  } else {
-    var cores = raw / 500000000;
-    result = {
-      amount: cores < 10 ? cores.toFixed(3) : cores.toFixed(1),
-      symbol: "Core", short: "Core", cls: "price-core"
-    };
-  }
-  if (showUSD) {
-    var uv = raw * 0.50;
-    if      (uv >= 1000000000) result.usd = "$" + (uv/1000000000).toFixed(1) + "B";
-    else if (uv >= 1000000)    result.usd = "$" + (uv/1000000).toFixed(1)    + "M";
-    else if (uv >= 1000)       result.usd = "$" + Math.round(uv/1000)        + "K";
-    else                       result.usd = "$" + Math.round(uv).toLocaleString();
-  }
-  return result;
+function formatPrice(raw, showUSD, opts) {
+  return DEVOUR.utils.formatPrice(raw, showUSD, opts);
 }
 
 function isPair(pairs, a, b) {
@@ -188,24 +164,7 @@ function getRouteTag(o, d) {
 }
 
 function calcPrice(item, region, ws, shopMod) {
-  var sv = (item.starting_value && Number(item.starting_value) > 0)
-           ? Number(item.starting_value) : 0;
-  if (!sv) return 0;
-  var pm  = PHASE_MOD[item.phase || ""]          || 1.0;
-  var rar = RARITY_MOD[item.rarity || "Common"]  || 1.0;
-  var orig = item.origin || "Aethelgard Reach";
-  var cost = getRouteCost(orig, region);
-  var rm2  = ROUTE_MUL[cost] || 1.0;
-  var sc   = orig !== region ? (SCARCITY[orig] || 1.0) : 1.0;
-  var wf   = getWorldFlux(ws, item.major_cat);
-  var sm   = (shopMod !== undefined && shopMod !== null) ? (1 + shopMod / 100) : 1.0;
-  var p    = sv * pm * rar * rm2 * sc * wf * sm;
-  if (item.bm_tier) {
-    p *= BM_MULT[item.bm_tier] || 1.0;
-    p *= getBMFlux(ws, item.bm_tier);
-  }
-  if (item.bm_tier === "bm-critical") p = Math.max(p, BM_CRITICAL_FLOOR);
-  return Math.round(p);
+  return DEVOUR.utils.calcItemPrice(item, region, ws, shopMod);
 }
 
 // ── DATA LOADING ─────────────────────────────────────────────
@@ -244,6 +203,7 @@ function loadItems(showHidden) {
       difficulty:     p.difficulty      || "",
       description:    p.description     || "",
       shop_bind:      p.shop_bind       || null,
+      accept_cores:   p.accept_cores    === true || p.allow_cores === true,
     };
   }).filter(function(i) { return showHidden ? true : !i.lore_hidden; });
 }
@@ -304,138 +264,15 @@ function getLayer(item) {
 
 // ── ITEM DETAIL POPUP ─────────────────────────────────────────
 function openItemPopup(item, viewRegion, ws, clrLvl, showUSD) {
-  // Remove any existing popup
-  var existing = document.getElementById("dv-item-popup-overlay");
-  if (existing) existing.parentNode.removeChild(existing);
-
-  var orig    = item.origin || "Aethelgard Reach";
-  var cost    = getRouteCost(orig, viewRegion);
-  var rtag    = getRouteTag(orig, viewRegion);
-  var layer   = getLayer(item);
-  var rawLocal = calcPrice(item, viewRegion, ws, 0);
-  var rawOrig  = calcPrice(item, orig, ws, 0);
-
-  // Price block
-  var priceBlock = "";
-  if (!rawLocal) {
-    priceBlock = '<span class="price-missing">— no value set —</span>';
-  } else {
-    var fmtL = formatPrice(rawLocal, showUSD);
-    priceBlock = '<div class="pop-price-row">'
-      + '<span class="pop-price-label">Price (' + esc(viewRegion) + ')</span>'
-      + '<span class="' + fmtL.cls + ' pop-price-val">' + fmtL.amount + ' ' + fmtL.symbol + '</span>'
-      + (fmtL.usd ? '<span class="price-usd">' + fmtL.usd + '</span>' : '')
-      + '</div>';
-    if (orig !== viewRegion && rawOrig) {
-      var fmtO = formatPrice(rawOrig, false);
-      priceBlock += '<div class="pop-price-row">'
-        + '<span class="pop-price-label">Source price (' + esc(orig) + ')</span>'
-        + '<span class="' + fmtO.cls + ' pop-price-val">' + fmtO.amount + ' ' + fmtO.symbol + '</span>'
-        + '</div>';
-    }
-    if (item.market_legal && item.market_gray) {
-      var fmtG = formatPrice(Math.round(rawLocal * GRAY_DISCOUNT), false);
-      priceBlock += '<div class="pop-price-row">'
-        + '<span class="pop-price-label">Gray market price</span>'
-        + '<span class="' + fmtG.cls + ' pop-price-val">' + fmtG.amount + ' ' + fmtG.symbol + '</span>'
-        + '</div>';
-    }
-  }
-
-  // Market availability row
-  var mkts = [];
-  if (item.market_legal) mkts.push('<span class="layer-badge layer-legal">Legal</span>');
-  if (item.market_gray)  mkts.push('<span class="layer-badge layer-gray">Gray</span>');
-  if (item.market_black && item.bm_tier) mkts.push(layerBadge(item.bm_tier));
-  var mktRow = mkts.join(" ") || '<span class="layer-badge layer-gray">Unknown</span>';
-
-  // Route info
-  var routeRow = "";
-  if (orig !== viewRegion) {
-    routeRow = '<div class="pop-detail-row">'
-      + '<span class="pop-detail-label">Trade route</span>'
-      + '<span class="pop-detail-val">' + distPips(cost) + ' ' + (rtag || '') + '</span>'
-      + '</div>';
-  }
-
-  // Commission fields (if commission item)
-  var commBlock = "";
-  if (item.commission) {
-    commBlock = '<div class="pop-section-title">Contract Details</div>'
-      + (item.difficulty ? '<div class="pop-detail-row"><span class="pop-detail-label">Min Rank</span><span class="pop-detail-val">' + rankBadge(item.difficulty) + '</span></div>' : '')
-      + (item.poster     ? '<div class="pop-detail-row"><span class="pop-detail-label">Posted by</span><span class="pop-detail-val">' + esc(item.poster) + '</span></div>' : '');
-  }
-
-  // Description
-  var descBlock = item.description
-    ? '<div class="pop-section-title">Description</div><div class="pop-desc">' + esc(item.description) + '</div>'
-    : '';
-
-  // Open in vault link
-  var openLink = '<a class="pop-open-link" href="' + item.path + '">Open in vault ↗</a>';
-
-  var catLine = item.sub_cat ? item.major_cat + ' › ' + item.sub_cat : item.major_cat;
-
-  var overlay = document.createElement("div");
-  overlay.id = "dv-item-popup-overlay";
-  overlay.className = "dv-popup-overlay";
-  overlay.innerHTML =
-    '<div class="dv-popup-panel" id="dv-popup-panel">' +
-      // Header
-      '<div class="pop-header">' +
-        '<div class="pop-header-left">' +
-          '<div class="pop-name">' + esc(item.name) + (item.lore_hidden ? ' <span class="hidden-tag">HIDDEN</span>' : '') + '</div>' +
-          '<div class="pop-meta">' + rankBadge(item.rank) + ' ' + phaseBadge(item.phase) + ' ' + rarityTag(item.rarity) + ' ' + layerBadge(layer) + '</div>' +
-        '</div>' +
-        '<button class="pop-close" id="dv-popup-close">✕</button>' +
-      '</div>' +
-      // Body
-      '<div class="pop-body">' +
-        // Left column
-        '<div class="pop-col">' +
-          '<div class="pop-section-title">Origin & Category</div>' +
-          '<div class="pop-detail-row"><span class="pop-detail-label">Origin</span><span class="pop-detail-val">' + esc(orig) + '</span></div>' +
-          '<div class="pop-detail-row"><span class="pop-detail-label">Category</span><span class="pop-detail-val">' + esc(catLine) + '</span></div>' +
-          '<div class="pop-detail-row"><span class="pop-detail-label">Rank</span><span class="pop-detail-val">' + rankBadge(item.rank) + (item.phase ? ' ' + phaseBadge(item.phase) : '') + '</span></div>' +
-          '<div class="pop-detail-row"><span class="pop-detail-label">Rarity</span><span class="pop-detail-val">' + rarityTag(item.rarity) + '</span></div>' +
-          routeRow +
-          commBlock +
-        '</div>' +
-        // Right column
-        '<div class="pop-col">' +
-          '<div class="pop-section-title">Market & Pricing</div>' +
-          '<div class="pop-detail-row"><span class="pop-detail-label">Available</span><span class="pop-detail-val">' + mktRow + '</span></div>' +
-          priceBlock +
-        '</div>' +
-      '</div>' +
-      // Description
-      (descBlock ? '<div class="pop-desc-block">' + descBlock + '</div>' : '') +
-      // Footer
-      '<div class="pop-footer">' + openLink + '</div>' +
-    '</div>';
-
-  document.body.appendChild(overlay);
-
-  // Close on overlay click
-  overlay.addEventListener("click", function(e) {
-    if (e.target === overlay) overlay.parentNode.removeChild(overlay);
+  var orig = item.origin || "Aethelgard Reach";
+  DEVOUR.utils.openItemPopup(item, {
+    region: viewRegion,
+    ws: ws,
+    showUSD: showUSD,
+    shopMod: 0,
+    routeTag: getRouteTag(orig, viewRegion),
+    allowCores: item.accept_cores === true
   });
-  // Close button
-  var closeBtn = overlay.querySelector("#dv-popup-close");
-  if (closeBtn) closeBtn.addEventListener("click", function() {
-    overlay.parentNode.removeChild(overlay);
-  });
-  // Close on Escape
-  function onKey(e) {
-    if (e.key === "Escape") {
-      if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
-      document.removeEventListener("keydown", onKey);
-    }
-  }
-  document.addEventListener("keydown", onKey);
-
-  // Animate in
-  requestAnimationFrame(function() { overlay.classList.add("dv-popup-in"); });
 }
 
 // ── CARD BUILDERS ────────────────────────────────────────────
@@ -463,16 +300,17 @@ function buildCard(item, viewRegion, ws, clrLvl, showUSD, shopMod) {
   if (!rawLocal) {
     priceInner = '<span class="price-missing" title="starting_value not set">— no value —</span>';
   } else {
-    var fmtL = formatPrice(rawLocal, showUSD);
-    priceInner = '<span class="' + fmtL.cls + ' card-price-val">' + fmtL.amount + ' ' + fmtL.symbol + '</span>';
+    var fmtL = formatPrice(rawLocal, showUSD, { allowCores: item.accept_cores === true, maxCompactParts: 2 });
+    priceInner = '<span class="price-credit card-price-val">' + esc(fmtL.creditsText) + '</span>';
+    if (fmtL.equivHtml) priceInner += '<span class="card-price-equiv">' + fmtL.equivHtml + '</span>';
     if (fmtL.usd) priceInner += '<span class="price-usd">' + fmtL.usd + '</span>';
     if (!sameReg) {
-      var fmtO = formatPrice(calcPrice(item, orig, ws, 0), false);
-      priceInner += '<span class="' + fmtO.cls + ' card-price-origin">' + fmtO.amount + ' ' + fmtO.symbol + ' @ src</span>';
+      var fmtO = formatPrice(calcPrice(item, orig, ws, 0), false, { allowCores: item.accept_cores === true });
+      priceInner += '<span class="card-price-origin">' + esc(fmtO.creditsText) + ' @ src</span>';
     }
     if (item.market_legal && item.market_gray) {
-      var fmtG = formatPrice(Math.round(rawLocal * GRAY_DISCOUNT), false);
-      priceInner += '<span class="' + fmtG.cls + ' card-price-gray">gray: ' + fmtG.amount + ' ' + fmtG.symbol + '</span>';
+      var fmtG = formatPrice(Math.round(rawLocal * GRAY_DISCOUNT), false, { allowCores: item.accept_cores === true });
+      priceInner += '<span class="card-price-gray">gray: ' + esc(fmtG.creditsText) + '</span>';
     }
   }
 
@@ -526,7 +364,8 @@ function buildCommissionCard(item, viewRegion, ws, showUSD) {
   var diffColors = {"F":"#888","E":"#4aaa4a","D":"#4a8fff","C":"#cc44cc","B":"#ff8c00","A":"#ff4444"};
   var diffCol = diffColors[(item.difficulty||"").toUpperCase()] || "#607080";
   var rewardHtml = rawReward
-    ? '<span class="' + rawReward.cls + ' card-price-val">' + rawReward.amount + ' ' + rawReward.symbol + '</span>'
+    ? '<span class="price-credit card-price-val">' + esc(rawReward.creditsText) + '</span>' +
+      (rawReward.equivHtml ? '<span class="card-price-equiv">' + rawReward.equivHtml + '</span>' : '')
     : '<span class="price-credit card-price-val">' + esc(item.reward || "Negotiable") + '</span>';
   var diffHtml  = item.difficulty
     ? '<span class="badge rank-badge" style="color:' + diffCol + ';border-color:' + diffCol + '40">' + esc(item.difficulty) + '</span> ' : "";
@@ -834,42 +673,8 @@ function render(container, st) {
     });
   });
 
-  // ── INJECT POPUP CSS (once) ──
-  if (!document.getElementById("dv-popup-styles")) {
-    var styleEl = document.createElement("style");
-    styleEl.id = "dv-popup-styles";
-    styleEl.textContent = [
-      ".dv-popup-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.65);z-index:9999;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .18s ease;}",
-      ".dv-popup-overlay.dv-popup-in{opacity:1;}",
-      ".dv-popup-panel{background:var(--background-primary,#1a2028);border:1px solid #2a3a4a;border-radius:10px;width:min(680px,94vw);max-height:85vh;overflow-y:auto;box-shadow:0 8px 40px rgba(0,0,0,0.7);display:flex;flex-direction:column;transform:translateY(12px);transition:transform .18s ease;}",
-      ".dv-popup-overlay.dv-popup-in .dv-popup-panel{transform:translateY(0);}",
-      ".pop-header{display:flex;align-items:flex-start;justify-content:space-between;padding:18px 20px 14px;border-bottom:1px solid #1e2e3e;}",
-      ".pop-header-left{display:flex;flex-direction:column;gap:6px;}",
-      ".pop-name{font-size:1.15em;font-weight:700;color:var(--text-normal,#cdd6e0);line-height:1.2;}",
-      ".pop-meta{display:flex;flex-wrap:wrap;gap:5px;align-items:center;}",
-      ".pop-close{background:none;border:none;color:#607080;font-size:1.1em;cursor:pointer;padding:2px 6px;border-radius:4px;line-height:1;transition:color .1s;}",
-      ".pop-close:hover{color:#cdd6e0;}",
-      ".pop-body{display:grid;grid-template-columns:1fr 1fr;gap:0;padding:16px 20px;}",
-      "@media(max-width:520px){.pop-body{grid-template-columns:1fr;}}",
-      ".pop-col{display:flex;flex-direction:column;gap:6px;padding-right:12px;}",
-      ".pop-col+.pop-col{padding-right:0;padding-left:12px;border-left:1px solid #1e2e3e;}",
-      ".pop-section-title{font-size:0.7em;letter-spacing:.08em;text-transform:uppercase;color:#506070;margin:10px 0 4px;font-weight:600;}",
-      ".pop-detail-row{display:flex;align-items:center;gap:8px;padding:3px 0;border-bottom:1px solid #111a22;}",
-      ".pop-detail-label{font-size:0.78em;color:#5a7080;min-width:90px;flex-shrink:0;}",
-      ".pop-detail-val{font-size:0.82em;color:#9aafbf;display:flex;align-items:center;gap:4px;flex-wrap:wrap;}",
-      ".pop-price-row{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #111a22;}",
-      ".pop-price-label{font-size:0.78em;color:#5a7080;min-width:90px;flex-shrink:0;}",
-      ".pop-price-val{font-size:0.95em;font-weight:600;}",
-      ".pop-desc-block{padding:4px 20px 16px;border-top:1px solid #1e2e3e;}",
-      ".pop-desc{font-size:0.82em;color:#8a9faf;line-height:1.6;margin-top:4px;}",
-      ".pop-footer{padding:12px 20px;border-top:1px solid #1e2e3e;display:flex;justify-content:flex-end;}",
-      ".pop-open-link{font-size:0.78em;color:#4a8fff;text-decoration:none;opacity:0.8;transition:opacity .1s;}",
-      ".pop-open-link:hover{opacity:1;}",
-      ".item-card[data-item-path]{cursor:pointer;transition:border-color .12s,box-shadow .12s;}",
-      ".item-card[data-item-path]:hover{border-color:#2a4a6a;box-shadow:0 2px 12px rgba(0,0,0,0.4);}",
-    ].join("\n");
-    document.head.appendChild(styleEl);
-  }
+  // ── INJECT POPUP CSS (shared via DEVOUR.utils) ──
+  DEVOUR.utils.ensurePopupStyles();
 }
 
 // ── INIT ─────────────────────────────────────────────────────

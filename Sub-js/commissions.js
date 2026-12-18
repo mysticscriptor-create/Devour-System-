@@ -64,34 +64,9 @@ function getCommFee(commRank) {
 }
 
 // ── CURRENCY FORMAT ──────────────────────────────────────────
-function formatReward(raw, showUSD) {
+function formatReward(raw, showUSD, opts) {
   if (!raw || isNaN(raw)) return null;
-  var n = Number(raw);
-  var result;
-  if (n < 10000) {
-    result = { amount: Math.round(n).toLocaleString(), symbol: "credits", cls: "price-credit" };
-  } else if (n < 500000000) {
-    var c = n / 10000;
-    var g = c >= 1000 ? "High" : c >= 100 ? "Mid" : "Low";
-    result = {
-      amount: c < 10 ? c.toFixed(2) : Math.round(c).toLocaleString(),
-      symbol: g + " Crystal", cls: "price-crystal"
-    };
-  } else {
-    var cores = n / 500000000;
-    result = {
-      amount: cores < 10 ? cores.toFixed(3) : cores.toFixed(1),
-      symbol: "Core", cls: "price-core"
-    };
-  }
-  if (showUSD) {
-    var uv = n * 0.50;
-    if      (uv >= 1000000000) result.usd = "$" + (uv/1000000000).toFixed(1) + "B";
-    else if (uv >= 1000000)    result.usd = "$" + (uv/1000000).toFixed(1)    + "M";
-    else if (uv >= 1000)       result.usd = "$" + Math.round(uv/1000)        + "K";
-    else                       result.usd = "$" + Math.round(uv).toLocaleString();
-  }
-  return result;
+  return DEVOUR.utils.formatPrice(Number(raw), showUSD, opts);
 }
 
 // ── MODULE STATE ─────────────────────────────────────────────
@@ -271,10 +246,13 @@ function rewardDisplay(contract, commRank, showUSD) {
 
   var out = "";
   if (fmtRaw) {
-    out += '<span class="' + fmtRaw.cls + ' comm-reward-gross">' + fmtRaw.amount + ' ' + fmtRaw.symbol + '</span>';
+    out += '<span class="price-credit comm-reward-gross">' + esc(fmtRaw.creditsText) + '</span>';
+    if (fmtRaw.equivHtml) {
+      out += '<span class="card-price-equiv">' + fmtRaw.equivHtml + '</span>';
+    }
     if (fmtNet && feeRate > 0) {
       out += '<span class="comm-reward-net-label">after ' + feeRate + '% fee: </span>';
-      out += '<span class="' + fmtNet.cls + ' comm-reward-net">' + fmtNet.amount + ' ' + fmtNet.symbol + '</span>';
+      out += '<span class="price-credit comm-reward-net">' + esc(fmtNet.creditsText) + '</span>';
     } else if (feeRate === 0) {
       out += '<span class="comm-reward-net-label comm-sovereign-fee">No fee (Sovereign)</span>';
     }
@@ -385,14 +363,15 @@ function buildDetailView(contract, commRank, showHidden, showUSD) {
       (contract.reward_classified
         ? '<span class="comm-reward-classified">[CLASSIFIED]</span>'
         : (fmtRaw
-          ? '<span class="' + fmtRaw.cls + ' comm-detail-gross">' + fmtRaw.amount + ' ' + fmtRaw.symbol + '</span>' +
+          ? '<span class="price-credit comm-detail-gross">' + esc(fmtRaw.creditsText) + '</span>' +
             '<span class="comm-fee-line">Commission fee (' + feeRate + '%): ' +
               (feeRate === 0 ? '<span class="comm-sovereign-fee">Waived (Sovereign rank)</span>' :
-                '<span class="comm-fee-amount">' + (fmtRaw ? formatReward(raw - net, false).amount + ' ' + formatReward(raw - net, false).symbol : '—') + '</span>') +
+                '<span class="comm-fee-amount">' + esc((formatReward(raw - net, false) || { creditsText: '0 ₵' }).creditsText) + '</span>') +
             '</span>' +
             (fmtNet && feeRate > 0
-              ? '<span class="' + fmtNet.cls + ' comm-detail-net">Net: ' + fmtNet.amount + ' ' + fmtNet.symbol + (fmtNet.usd ? ' <span class="price-usd">' + fmtNet.usd + '</span>' : '') + '</span>'
-              : '')
+              ? '<span class="price-credit comm-detail-net">Net: ' + esc(fmtNet.creditsText) + (fmtNet.usd ? ' <span class="price-usd">' + fmtNet.usd + '</span>' : '') + '</span>'
+              : '') +
+            DEVOUR.utils.renderPayInBlock(feeRate > 0 ? net : raw, { allowCores: false })
           : '<span class="comm-reward-nego">Negotiable</span>')
       ) +
       (contract.reward_bonus ? '<span class="comm-reward-bonus comm-detail-bonus">+ ' + esc(contract.reward_bonus) + '</span>' : '')
@@ -705,9 +684,11 @@ function render() {
       state.view = "board"; render(); return;
     }
 
+    DEVOUR.utils.ensurePopupStyles();
     container.innerHTML = div("comm-root comm-detail-root",
       buildDetailView(target, commRank, showHidden, showUSD)
     );
+    DEVOUR.utils.bindPayInBlock(container);
 
     var backBtn = container.querySelector("#comm-back-btn");
     if (backBtn) backBtn.addEventListener("click", function() {

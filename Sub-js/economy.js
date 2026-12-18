@@ -59,9 +59,9 @@ var state = DEVOUR._econState;
 // ── CURRENCY COLOR MAP ───────────────────────────────────────
 var CURR_COLORS = {
   "CRED": "var(--econ-credit)",
-  "LOW◈": "var(--econ-crystal)",
-  "MID◈": "#88d8ff",
-  "HIGH◈":"var(--econ-core)",
+  "LOW◈": "var(--econ-crystal-low, var(--econ-crystal))",
+  "MID◈": "var(--econ-crystal-mid, #4ee69d)",
+  "HIGH◈":"var(--econ-crystal-high, #ff70b8)",
   "CORE▣":"var(--econ-core)",
   "_default": "var(--econ-teal)"
 };
@@ -73,18 +73,22 @@ var CURR_CLASS = {
 
 function currColor(str) {
   if (!str) return CURR_COLORS._default;
-  if (/₵/.test(str))  return CURR_COLORS["CRED"];
-  if (/◈/.test(str))  return CURR_COLORS["LOW◈"];
-  if (/▣/.test(str))  return CURR_COLORS["CORE▣"];
-  if (/AP/.test(str)) return "var(--econ-amber)";
+  if (/₵/.test(str))   return CURR_COLORS["CRED"];
+  if (/high/i.test(str) && /◈/.test(str)) return CURR_COLORS["HIGH◈"];
+  if (/mid/i.test(str)  && /◈/.test(str)) return CURR_COLORS["MID◈"];
+  if (/◈/.test(str))   return CURR_COLORS["LOW◈"];
+  if (/▣/.test(str))   return CURR_COLORS["CORE▣"];
+  if (/AP/.test(str))  return "var(--econ-amber)";
   return CURR_COLORS._default;
 }
 function currClass(str) {
   if (!str) return CURR_CLASS._default;
-  if (/₵/.test(str))  return CURR_CLASS["CRED"];
-  if (/◈/.test(str))  return CURR_CLASS["LOW◈"];
-  if (/▣/.test(str))  return CURR_CLASS["CORE▣"];
-  if (/AP/.test(str)) return CURR_CLASS["AP"];
+  if (/₵/.test(str))   return CURR_CLASS["CRED"];
+  if (/high/i.test(str) && /◈/.test(str)) return CURR_CLASS["HIGH◈"];
+  if (/mid/i.test(str)  && /◈/.test(str)) return CURR_CLASS["MID◈"];
+  if (/◈/.test(str))   return CURR_CLASS["LOW◈"];
+  if (/▣/.test(str))   return CURR_CLASS["CORE▣"];
+  if (/AP/.test(str))  return CURR_CLASS["AP"];
   return CURR_CLASS._default;
 }
 function cVal(str) {
@@ -148,9 +152,18 @@ function propagateRateChange(changedCode, newRate) {
         if (tier.grades) {
           for (var gi = 0; gi < tier.grades.length; gi++) {
             var g = tier.grades[gi];
-            if (g.grade === "Low-grade ◈")  g.value_credits = newRate.toLocaleString() + " ₵";
-            if (g.grade === "Mid-grade ◈")  g.value_credits = (newRate * 100).toLocaleString() + " ₵";
-            if (g.grade === "High-grade ◈") g.value_credits = (newRate * 10000).toLocaleString() + " ₵";
+            if (g.grade === "Low-grade ◈") {
+              g.value_credits = newRate;
+              g.value_credits_display = newRate.toLocaleString() + " ₵";
+            }
+            if (g.grade === "Mid-grade ◈") {
+              g.value_credits = newRate * 100;
+              g.value_credits_display = (newRate * 100).toLocaleString() + " ₵";
+            }
+            if (g.grade === "High-grade ◈") {
+              g.value_credits = newRate * 10000;
+              g.value_credits_display = (newRate * 10000).toLocaleString() + " ₵";
+            }
           }
         }
         for (var ci = 0; ci < tbl.length; ci++) {
@@ -160,7 +173,10 @@ function propagateRateChange(changedCode, newRate) {
       }
       if (tier.id === "dungeon_cores" && changedCode === "CORE▣") {
         tier.base_value = newRate;
-        if (tier.grades && tier.grades[0]) tier.grades[0].value_credits = newRate.toLocaleString() + " ₵";
+        if (tier.grades && tier.grades[0]) {
+          tier.grades[0].value_credits = newRate;
+          tier.grades[0].value_credits_display = newRate.toLocaleString() + " ₵";
+        }
       }
     }
   }
@@ -1073,8 +1089,11 @@ function buildTiersPanel() {
       html += '<div class="currency-grades">';
       for (var gi = 0; gi < t.grades.length; gi++) {
         var g = t.grades[gi];
-        html += '<div class="currency-grade"><span>' + esc(g.grade) + '</span>' +
-          '<span class="grade-val ' + symClass + '">' + esc(g.value_credits) + '</span>' +
+        var gCls = currClass(g.grade) || symClass;
+        if (gCls === "cs-default") gCls = symClass;
+        var gDisp = g.value_credits_display || (typeof g.value_credits === "number" ? g.value_credits.toLocaleString() + " ₵" : g.value_credits);
+        html += '<div class="currency-grade"><span class="' + gCls + '">' + esc(g.grade) + '</span>' +
+          '<span class="grade-val ' + gCls + '">' + esc(gDisp) + '</span>' +
           (g.source ? '<span class="grade-source">' + esc(g.source) + '</span>' : '') + '</div>';
       }
       html += '</div>';
@@ -1715,7 +1734,18 @@ function render() {
     if (lockedCb) tier.locked = lockedCb.checked;
     container.querySelectorAll(".te-grade[data-gi]").forEach(function(inp) {
       var gi = parseInt(inp.dataset.gi);
-      if (tier.grades && tier.grades[gi]) tier.grades[gi][inp.dataset.field] = inp.value;
+      if (!tier.grades || !tier.grades[gi]) return;
+      if (inp.dataset.field === "value_credits") {
+        var num = Number(String(inp.value).replace(/[^0-9.]/g, ""));
+        if (!isNaN(num) && num > 0) {
+          tier.grades[gi].value_credits = Math.round(num);
+          tier.grades[gi].value_credits_display = Math.round(num).toLocaleString() + " ₵";
+        } else {
+          tier.grades[gi].value_credits = inp.value;
+        }
+      } else {
+        tier.grades[gi][inp.dataset.field] = inp.value;
+      }
     });
     container.querySelectorAll(".te-grade[data-ei]").forEach(function(inp) {
       var ei = parseInt(inp.dataset.ei);

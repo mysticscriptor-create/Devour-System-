@@ -106,52 +106,11 @@ function getRouteCost(o, d) {
 }
 
 function calcPrice(item, region, shopMod) {
-  var sv  = (item.starting_value && Number(item.starting_value) > 0)
-            ? Number(item.starting_value) : (CAT_FLOOR[item.major_cat] || 40);
-  var rm  = RANK_MULT[(item.rank || "F").toUpperCase()]  || 1;
-  var pm  = PHASE_MOD[item.phase || ""]                  || 1.0;
-  var rar = RARITY_MOD[item.rarity || "Common"]          || 1.0;
-  var orig = item.origin || "Aethelgard Reach";
-  var cost = getRouteCost(orig, region);
-  var rm2  = ROUTE_MUL[cost] || 1.0;
-  var sc   = orig !== region ? (REGION_CFG.scarcity[orig] || 1.0) : 1.0;
-  var wf   = getWorldFlux(ws, item.major_cat);
-  var sm   = (shopMod !== undefined && shopMod !== null) ? (1 + shopMod / 100) : 1.0;
-  var p    = sv * rm * pm * rar * rm2 * sc * wf * sm;
-  if (item.bm_tier) {
-    p *= BM_MULT[item.bm_tier] || 1.0;
-    p *= getBMFlux(ws, item.bm_tier);
-  }
-  if (item.bm_tier === "bm-critical") p = Math.max(p, BM_CRITICAL_FLOOR);
-  return Math.round(p);
+  return DEVOUR.utils.calcItemPrice(item, region, ws, shopMod);
 }
 
-function formatPrice(raw) {
-  var result;
-  if (raw < 10000) {
-    result = {amount: Math.round(raw).toLocaleString(), symbol: "credits", short: "c", cls: "price-credit"};
-  } else if (raw < 500000000) {
-    var c = raw / 10000;
-    var g = c >= 1000 ? "High" : c >= 100 ? "Mid" : "Low";
-    result = {
-      amount: c < 10 ? c.toFixed(2) : Math.round(c).toLocaleString(),
-      symbol: g + " Crystal", short: g + " c", cls: "price-crystal"
-    };
-  } else {
-    var cores = raw / 500000000;
-    result = {
-      amount: cores < 10 ? cores.toFixed(3) : cores.toFixed(1),
-      symbol: "Core", short: "Core", cls: "price-core"
-    };
-  }
-  if (showUSD) {
-    var uv = raw * 0.50;
-    if      (uv >= 1000000000) result.usd = "$" + (uv/1000000000).toFixed(1) + "B";
-    else if (uv >= 1000000)    result.usd = "$" + (uv/1000000).toFixed(1)    + "M";
-    else if (uv >= 1000)       result.usd = "$" + Math.round(uv/1000)        + "K";
-    else                       result.usd = "$" + Math.round(uv).toLocaleString();
-  }
-  return result;
+function formatPrice(raw, opts) {
+  return DEVOUR.utils.formatPrice(raw, showUSD, opts);
 }
 
 // ── ITEMS ACCESS ─────────────────────────────────────────────
@@ -386,27 +345,35 @@ function buildCard(item, shopMod) {
     );
   }
 
+  var curShop = state.detailShop ? getShopById(state.detailShop) : null;
+  var allowCores = !!(curShop && curShop.accept_cores === true) || item.accept_cores === true;
   var rawLocal = calcPrice(item, shopRegion, shopMod);
-  var fmtL     = formatPrice(rawLocal);
   var sameReg  = orig === shopRegion;
 
-  var priceInner = '<span class="' + fmtL.cls + ' card-price-val">' + fmtL.amount + ' ' + fmtL.symbol + '</span>';
-  if (fmtL.usd) priceInner += '<span class="price-usd">' + fmtL.usd + '</span>';
-  if (!sameReg) {
-    var fmtO = formatPrice(calcPrice(item, orig, 0));
-    priceInner += '<span class="' + fmtO.cls + ' card-price-origin">' + fmtO.amount + ' ' + fmtO.symbol + ' @ src</span>';
-  }
-  if (item.market_legal && item.market_gray) {
-    var fmtG = formatPrice(Math.round(rawLocal * GRAY_DISCOUNT));
-    priceInner += '<span class="' + fmtG.cls + ' card-price-gray">gray: ' + fmtG.amount + ' ' + fmtG.symbol + '</span>';
+  var priceInner;
+  if (!rawLocal) {
+    priceInner = '<span class="price-missing" title="starting_value not set">— no value —</span>';
+  } else {
+    var fmtL = formatPrice(rawLocal, { allowCores: allowCores, maxCompactParts: 2 });
+    priceInner = '<span class="price-credit card-price-val">' + esc(fmtL.creditsText) + '</span>';
+    if (fmtL.equivHtml) priceInner += '<span class="card-price-equiv">' + fmtL.equivHtml + '</span>';
+    if (fmtL.usd) priceInner += '<span class="price-usd">' + fmtL.usd + '</span>';
+    if (!sameReg) {
+      var fmtO = formatPrice(calcPrice(item, orig, 0), { allowCores: allowCores });
+      priceInner += '<span class="card-price-origin">' + esc(fmtO.creditsText) + ' @ src</span>';
+    }
+    if (item.market_legal && item.market_gray) {
+      var fmtG = formatPrice(Math.round(rawLocal * GRAY_DISCOUNT), { allowCores: allowCores });
+      priceInner += '<span class="card-price-gray">gray: ' + esc(fmtG.creditsText) + '</span>';
+    }
   }
 
   var hiddenTag = item.lore_hidden ? '<span class="hidden-tag"> HIDDEN</span>' : "";
   var catLine   = item.sub_cat ? item.major_cat + " > " + item.sub_cat : item.major_cat;
 
-  return div("item-card",
+  return '<div class="item-card" data-item-path="' + esc(item.path) + '">' +
     div("card-top",
-      '<span class="card-name"><a href="' + item.path + '">' + esc(item.name) + '</a>' + hiddenTag + '</span>' +
+      '<span class="card-name"><a href="' + item.path + '" onclick="event.stopPropagation()">' + esc(item.name) + '</a>' + hiddenTag + '</span>' +
       '<span class="card-price">' + priceInner + '</span>'
     ) +
     div("card-mid",
@@ -416,8 +383,8 @@ function buildCard(item, shopMod) {
       '<span class="card-origin">&#8857; ' + esc(orig) + '</span>' +
       '<span class="card-cat"> ' + esc(catLine) + '</span>' +
       '<span class="card-route">' + distPips(cost) + " " + rtag + '</span>'
-    )
-  );
+    ) +
+  '</div>';
 }
 
 function buildCards(items, shopMod) {
@@ -601,11 +568,14 @@ function buildShopForm(initialData) {
     '</div>' +
     '<div class="sf-checks" id="sf-cat-checks">' + catBoxes + '</div>';
 
-  html += '<div class="sf-section-title">Inventory Rank Cap</div>' +
+  html += '<div class="sf-section-title">Inventory Rank Cap &amp; Payment</div>' +
     '<div class="sf-row">' +
     '  <label class="sf-label">Max Rank</label>' +
     buildSelect("sf-max-rank", rankOps, d.max_rank || "") +
     '  <span class="sf-hint">Items above this rank are hidden</span>' +
+    '</div>' +
+    '<div class="sf-row">' +
+    '  <label class="shop-check-label"><input type="checkbox" id="sf-accept-cores"' + (d.accept_cores ? ' checked' : '') + '> Accepts Dungeon Cores (national-level transactions)</label>' +
     '</div>';
 
   html += '<div class="sf-section-title">Bound Items</div>' +
@@ -741,6 +711,35 @@ function render() {
     render();
   });
 
+  // ── ITEM CARD CLICK → SHARED PAY-IN POPUP ──
+  if (state.view === "detail" && state.detailShop) {
+    DEVOUR.utils.ensurePopupStyles();
+    var activeShop = getShopById(state.detailShop);
+    if (activeShop) {
+      var shopReg = activeShop.region || "Aethelgard Reach";
+      var shopModVal = activeShop.city_modifier || 0;
+      var shopAllowCores = activeShop.accept_cores === true;
+      container.querySelectorAll(".item-card[data-item-path]").forEach(function(card) {
+        card.addEventListener("click", function(e) {
+          if (e.target.tagName === "A") return;
+          var path = card.getAttribute("data-item-path");
+          var item = allItems.filter(function(i) { return i.path === path; })[0];
+          if (item) {
+            DEVOUR.utils.openItemPopup(item, {
+              region: shopReg,
+              ws: ws,
+              showUSD: showUSD,
+              shopMod: shopModVal,
+              routeTag: getRouteTag(item.origin || "Aethelgard Reach", shopReg),
+              allowCores: shopAllowCores || item.accept_cores === true,
+              priceLabel: "Price (" + activeShop.name + ")"
+            });
+          }
+        });
+      });
+    }
+  }
+
   var catAllCb = container.querySelector("#sf-cat-all");
   if (catAllCb) catAllCb.addEventListener("change", function() {
     container.querySelectorAll(".shop-cat-cb").forEach(function(cb) { cb.checked = catAllCb.checked; });
@@ -832,6 +831,7 @@ function render() {
       show_categories: selectedCats,
       show_layers:     selectedLayers,
       max_rank:        maxRankEl ? maxRankEl.value : "",
+      accept_cores:    !!(container.querySelector("#sf-accept-cores") && container.querySelector("#sf-accept-cores").checked),
       bound_items:     boundItems,
       notes:           notesEl ? notesEl.value.trim() : "",
     };
