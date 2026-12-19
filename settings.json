@@ -1,0 +1,29 @@
+{
+  "backgroundImage": "",
+  "blurAmount": 6,
+  "overlayOpacity": 1,
+  "accentColor": "#000000",
+  "defaultApiProvider": "aistudio",
+  "defaultModel": "gemini-2.5-flash",
+  "chaptersFolder": "Prowess/Chapters",
+  "rawChaptersFolder": "Prowess/RawChapters",
+  "charactersFolder": "Prowess/Characters",
+  "stickyPanelEnabled": true,
+  "stickyPanelItems": [
+    "characters",
+    "locations",
+    "factions",
+    "artifacts",
+    "timers"
+  ],
+  "disabledTabs": [],
+  "customTabs": [
+    {
+      "id": "custom_devouredTraits_1779883502648",
+      "label": "Devoured Traits",
+      "jsonField": "devouredTraits",
+      "prompt": "Extract any devoured traits name rank short description",
+      "structure": "character-update"
+    }
+  ]
+}
