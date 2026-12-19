@@ -140,10 +140,13 @@ function saveShops(shops) {
   SHOPS_CFG.shops = shops;
   DEVOUR.cfg.shops = SHOPS_CFG;
   try {
-    var f = app.vault.getAbstractFileByPath("config/shops-config.json");
+    var shopPath = "JS/JSON/World/data/shops-config.json";
+    var f = app.vault.getAbstractFileByPath(shopPath);
     var content = JSON.stringify(SHOPS_CFG, null, 2);
     if (f) app.vault.modify(f, content);
-    else   app.vault.create("config/shops-config.json", content);
+    else if (DEVOUR.utils && DEVOUR.utils.ensureParentFolder) {
+      DEVOUR.utils.ensureParentFolder(shopPath).then(function() { return app.vault.create(shopPath, content); });
+    } else app.vault.create(shopPath, content);
   } catch(e) {
     console.error("[DEVOUR Shop] Failed to save shops:", e);
   }
@@ -151,10 +154,13 @@ function saveShops(shops) {
 
 function saveAssets() {
   try {
-    var f = app.vault.getAbstractFileByPath("config/assets-cache.json");
+    var assetPath = "JS/JSON/World/data/assets-cache.json";
+    var f = app.vault.getAbstractFileByPath(assetPath);
     var content = JSON.stringify(DEVOUR.cfg.assets, null, 2);
     if (f) app.vault.modify(f, content);
-    else   app.vault.create("config/assets-cache.json", content);
+    else if (DEVOUR.utils && DEVOUR.utils.ensureParentFolder) {
+      DEVOUR.utils.ensureParentFolder(assetPath).then(function() { return app.vault.create(assetPath, content); });
+    } else app.vault.create(assetPath, content);
   } catch(e) {
     console.error("[DEVOUR Shop] Failed to save assets:", e);
   }

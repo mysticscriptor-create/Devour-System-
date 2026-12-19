@@ -230,7 +230,7 @@ async function renderProwess(vitalsData) {
     if (prowContainer.style.display !== "none" && prowTarget) {
         prowTarget.innerHTML = ""; 
         try {
-            await dv.view("Meta/Scripts/prowess_v4", {
+            await dv.view("JS/JSON/Shared/scripts/prowess_v4", {
                 container: prowTarget,
                 rvMap: {
                     power: vitalsData.power,

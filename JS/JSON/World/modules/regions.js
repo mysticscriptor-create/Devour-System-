@@ -1,6 +1,6 @@
 // ╔═══════════════════════════════════════════════════════════════════════════╗
 // ║  DEVOUR SYSTEM — REGION MODULE  v2.0                                     ║
-// ║  File: System/modules/regions.js                                         ║
+// ║  File: JS/JSON/World/modules/regions.js                                 ║
 // ║  Displays 8 Human Region cards with layered imagery, text strips,        ║
 // ║  settings panel, image adjuster, and detail pages.                       ║
 // ║  CSS: regions.css (Obsidian snippet)                                     ║
@@ -41,7 +41,7 @@ if (!DEVOUR._regionAssets) {
     _dirty: false,
     _loaded: false,
     _blobCache: {},
-    CACHE_PATH: "config/region-assets-cache.json"
+    CACHE_PATH: "JS/JSON/World/data/region-assets-cache.json"
   };
 }
 
@@ -139,7 +139,10 @@ Object.assign(RegionAssets, {
       if (!self._dirty) { resolve(); return; }
       try {
         var content = JSON.stringify(self._data, null, 2);
-        app.vault.adapter.write(self.CACHE_PATH, content).then(function() {
+        var _ensure = (DEVOUR.utils && DEVOUR.utils.ensureParentFolder)
+          ? DEVOUR.utils.ensureParentFolder(self.CACHE_PATH)
+          : Promise.resolve();
+        _ensure.then(function() { return app.vault.adapter.write(self.CACHE_PATH, content); }).then(function() {
           self._dirty = false;
           DEVOUR.cfg.regionAssetsCache = self._data;
           resolve();
@@ -1751,7 +1754,7 @@ function render() {
   if (!regions || !regions.length) {
     container.innerHTML =
       '<div class="rgn-error-card">'
-      + '<div class="rgn-error-msg">Failed to load region lore data.<br>Make sure <code>config/region-lore.json</code> exists.</div>'
+      + '<div class="rgn-error-msg">Failed to load region lore data.<br>Make sure <code>JS/JSON/World/config/region-lore.json</code> exists.</div>'
       + '<button class="rgn-error-retry" id="rgn-retry-btn">Retry</button>'
       + '</div>';
 

@@ -921,7 +921,7 @@ AUTHORITY
                         if (Number(t.stat_energy     || 0) > 0) contribs.energy     = Number(t.stat_energy);
                         return { name: t.file.name, rank: t.rank || '?', category: t.type || '?', contribs };
                     }).filter(t => Object.keys(t.contribs).length > 0);
-                    await dv.view("Meta/Scripts/marc_prowess", { container: prowessTarget, form: activeForm, rvMap: prowRvMap, traits: traitSummary });
+                    await dv.view("JS/JSON/Shared/scripts/marc_prowess", { container: prowessTarget, form: activeForm, rvMap: prowRvMap, traits: traitSummary });
                 } catch (err) {
                     prowessTarget.innerHTML = `<div style="color:#ff4444;font-size:0.8em;padding:8px;border:1px dashed #ff4444;">⚠️ <b>Engine Error:</b> Could not load Marc Prowess.<br><i>${err.message}</i></div>`;
                 }

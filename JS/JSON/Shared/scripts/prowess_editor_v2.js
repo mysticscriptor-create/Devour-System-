@@ -12,9 +12,9 @@
 const container = dv.container;
 
 // ── FILE PATHS ─────────────────────────────────────────────────
-const BASE_PATH       = "prowess_base.json";
-const CACHE_PATH      = "prowess_cache.json";
-const MARC_PATH       = "marc_prowess_cache.json";
+const BASE_PATH       = "JS/JSON/Shared/data/prowess_base.json";
+const CACHE_PATH      = "JS/JSON/Shared/data/prowess_cache.json";
+const MARC_PATH       = "JS/JSON/Shared/data/marc_prowess_cache.json";
 
 // ── COLORS ─────────────────────────────────────────────────────
 const COLORS = {
@@ -67,7 +67,18 @@ async function loadFile(path, def) {
     } catch(e) { console.error('[ProwessEditor]', path, e); }
     return def;
 }
+async function ensureParentDir(filePath) {
+    const idx = filePath.lastIndexOf('/');
+    if (idx === -1) return;
+    let cur = '';
+    for (const part of filePath.slice(0, idx).split('/')) {
+        cur = cur ? cur + '/' + part : part;
+        if (!app.vault.getAbstractFileByPath(cur)) await app.vault.createFolder(cur);
+    }
+}
+
 async function saveFile(path, data) {
+    await ensureParentDir(path);
     await app.vault.adapter.write(path, JSON.stringify(data, null, 2));
 }
 

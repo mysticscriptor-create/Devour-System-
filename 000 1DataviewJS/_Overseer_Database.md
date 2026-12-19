@@ -289,7 +289,7 @@ function fmtNum(n) {
 // ─────────────────────────────────────────────────────────────
 // SIGIL CACHE SYSTEM
 // ─────────────────────────────────────────────────────────────
-const SIGIL_CACHE_PATH = "overseer_sigil_cache.json";
+const SIGIL_CACHE_PATH = "JS/JSON/Overseer/cache/overseer_sigil_cache.json";
 const SIGIL_SIZES = [16, 20, 22, 35];
 const SIGIL_VERSION = Object.values(TIER_COLOR).join('');
 if (typeof window.OvSigilCache === 'undefined') { window.OvSigilCache = null; }
@@ -318,6 +318,14 @@ async function buildSigilCache() {
         cache.sigils[tier] = {};
         for (const size of SIGIL_SIZES) {
             cache.sigils[tier][size] = tierSigil(tier, size);
+        }
+    }
+    const _sigilDir = SIGIL_CACHE_PATH.slice(0, SIGIL_CACHE_PATH.lastIndexOf('/'));
+    if (_sigilDir) {
+        let _cur = '';
+        for (const _part of _sigilDir.split('/')) {
+            _cur = _cur ? _cur + '/' + _part : _part;
+            if (!app.vault.getAbstractFileByPath(_cur)) await app.vault.createFolder(_cur);
         }
     }
     await app.vault.adapter.write(SIGIL_CACHE_PATH, JSON.stringify(cache));
@@ -504,7 +512,7 @@ async function switchMode(mode) {
         if (lmcaModule) {
             lmcaModule.render(body, headerTitleEl, headerSubtitleEl);
         } else {
-            body.innerHTML = '<div style="padding:40px;text-align:center;color:#5e7a96;font-family:Share Tech Mono,monospace;">[ LMCA MODULE NOT FOUND ]</div><div style="padding:20px;text-align:center;color:#3a4e64;font-size:0.7em;font-family:Share Tech Mono,monospace;">Ensure LMCA.js exists at Meta/Scripts/LMCA.js</div>';
+            body.innerHTML = '<div style="padding:40px;text-align:center;color:#5e7a96;font-family:Share Tech Mono,monospace;">[ LMCA MODULE NOT FOUND ]</div><div style="padding:20px;text-align:center;color:#3a4e64;font-size:0.7em;font-family:Share Tech Mono,monospace;">Ensure LMCA.js exists at JS/JSON/Overseer/scripts/LMCA.js</div>';
         }
     }
 }
@@ -792,8 +800,8 @@ let lmcaLoaded = false;
 async function loadLMCA() {
     if (lmcaLoaded || window.LMCA) return window.LMCA;
     try {
-        const file = app.vault.getAbstractFileByPath("Meta/Scripts/LMCA.js");
-        if (!file) { console.log("[Overseer] LMCA.js not found at Meta/Scripts/LMCA.js"); return null; }
+        const file = app.vault.getAbstractFileByPath("JS/JSON/Overseer/scripts/LMCA.js");
+        if (!file) { console.log("[Overseer] LMCA.js not found at JS/JSON/Overseer/scripts/LMCA.js"); return null; }
         const content = await app.vault.cachedRead(file);
         const fn = new Function('dv', 'app', 'makeDropdown', 'fmtNum', 'STRIP_HTML', 'parseColors', 'getScroller', content);
         fn(dv, app, makeDropdown, fmtNum, STRIP_HTML, parseColors, getScroller);
@@ -1296,7 +1304,7 @@ async function renderDetail(p, listItem) {
     const prowV4Target = detailContent.querySelector(`#prow-v4-${cleanId}`);
     if (prowV4Target) {
         try {
-            dv.view("Meta/Scripts/prowess_v4", {
+            dv.view("JS/JSON/Shared/scripts/prowess_v4", {
                 container: prowV4Target,
                 rvMap: {
                     rank:       p.rank,

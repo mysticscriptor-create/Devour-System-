@@ -1,8 +1,8 @@
 // ╔══════════════════════════════════════════════════════════════╗
 // ║  DEVOUR SYSTEM — GENERATOR MODULE  v2.0                     ║
 // ║  Registered as: DEVOUR.modules["generate"]                  ║
-// ║  Depends on:    prowess_config.json (vault root)            ║
-// ║                 devour-prompts.json (vault root)            ║
+// ║  Depends on:    JS/JSON/Shared/config/prowess_config.json   ║
+// ║                 JS/JSON/World/config/devour-prompts.json    ║
 // ║  Writes to:     Inventory/<Category>/(<Sub>/)name.md        ║
 // ║                 Inventory/Services/Commission/name.md       ║
 // ╚══════════════════════════════════════════════════════════════╝
@@ -72,8 +72,8 @@ var st = DEVOUR._genState;
 // ── CONFIG LOADER ────────────────────────────────────────────
 async function loadConfig() {
   try {
-    var f = app.vault.getAbstractFileByPath("prowess_config.json");
-    if (!f) throw new Error("prowess_config.json not found in vault root");
+    var f = app.vault.getAbstractFileByPath("JS/JSON/Shared/config/prowess_config.json");
+    if (!f) throw new Error("JS/JSON/Shared/config/prowess_config.json not found");
     var raw = await app.vault.read(f);
     return JSON.parse(raw);
   } catch(e) {
@@ -85,8 +85,8 @@ async function loadConfig() {
 async function loadPrompts() {
   if (st._prompts) return st._prompts;
   try {
-    var f = app.vault.getAbstractFileByPath("devour-prompts.json");
-    if (!f) throw new Error("devour-prompts.json not found in vault root");
+    var f = app.vault.getAbstractFileByPath("JS/JSON/World/config/devour-prompts.json");
+    if (!f) throw new Error("JS/JSON/World/config/devour-prompts.json not found");
     var raw = await app.vault.read(f);
     st._prompts = JSON.parse(raw);
     return st._prompts;

@@ -21,7 +21,7 @@ var showAuthorNotes = shellState.showAuthorNotes || false;
 // ── SELF-LOAD points.json ────────────────────────────────────
 var PTS_CFG = DEVOUR.cfg.points || null;
 if (!PTS_CFG && app && app.vault) {
-  var ptsPaths = ["config/points.json","Config/points.json","Meta/config/points.json","Meta/Config/points.json"];
+  var ptsPaths = ["JS/JSON/World/config/points.json"];
   (function tryLoad(i) {
     if (i >= ptsPaths.length) return;
     app.vault.adapter.exists(ptsPaths[i]).then(function(exists) {
@@ -120,11 +120,13 @@ function saveJSON(path, data) {
     var f = app.vault.getAbstractFileByPath(path);
     var content = JSON.stringify(data, null, 2);
     if (f) app.vault.modify(f, content);
-    else   app.vault.create(path, content);
+    else if (DEVOUR.utils && DEVOUR.utils.ensureParentFolder) {
+      DEVOUR.utils.ensureParentFolder(path).then(function() { return app.vault.create(path, content); });
+    } else app.vault.create(path, content);
   } catch(e) { console.error("[DEVOUR Economy] Failed to save " + path + ":", e); }
 }
-function saveCurrencyConfig() { saveJSON("config/currency-reference.json", CURR_CFG); }
-function saveEconomyConfig()  { saveJSON("config/economy-reference.json",  ECON_CFG); }
+function saveCurrencyConfig() { saveJSON("JS/JSON/World/config/currency-reference.json", CURR_CFG); }
+function saveEconomyConfig()  { saveJSON("JS/JSON/World/config/economy-reference.json",  ECON_CFG); }
 
 // ── CANONICAL RATE HELPERS & PROPAGATION ─────────────────────
 var GRADE_CODE_MAP = {
@@ -1613,7 +1615,7 @@ function buildPointsPanel() {
     return '<div class="pts-loading">' +
       '<div class="pts-loading-icon">◆</div>' +
       '<div class="pts-loading-text">Loading point systems...</div>' +
-      '<div class="pts-loading-sub">Reading config/points.json</div>' +
+      '<div class="pts-loading-sub">Reading JS/JSON/World/config/points.json</div>' +
       '</div>';
   }
   if (!systems.length) return div("no-results", "-- No point systems defined --");

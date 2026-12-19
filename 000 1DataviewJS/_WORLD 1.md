@@ -7,9 +7,9 @@ cssclasses:
 ```dataviewjs
 // ╔══════════════════════════════════════════════════════════════╗
 // ║  DEVOUR SYSTEM — WORLD DASHBOARD  v3.2                      ║
-// ║  Shell: System/_WORLD.md                                     ║
-// ║  Modules: System/modules/*.js  (eval-injected)              ║
-// ║  Configs: config/*.json                                      ║
+// ║  Shell: 000 1DataviewJS/_WORLD 1.md                          ║
+// ║  Modules: JS/JSON/World/modules/*.js  (eval-injected)       ║
+// ║  Configs: JS/JSON/World/{config,data}/*.json                 ║
 // ╚══════════════════════════════════════════════════════════════╝
 
 // ── 0. NAMESPACE ─────────────────────────────────────────────
@@ -90,14 +90,40 @@ DEVOUR.utils.getAssetImg = function(key) {
 };
 
 // ── 3c. CONFIG SAVE UTILITY ──────────────────────────────────
+DEVOUR.utils.CFG_PATH_MAP = {
+  "world-config":        "JS/JSON/World/data/world-config.json",
+  "devour-state":        "JS/JSON/World/data/devour-state.json",
+  "shops-config":        "JS/JSON/World/data/shops-config.json",
+  "assets-cache":        "JS/JSON/World/data/assets-cache.json",
+  "region-assets-cache": "JS/JSON/World/data/region-assets-cache.json",
+  "economy-reference":   "JS/JSON/World/config/economy-reference.json",
+  "currency-reference":  "JS/JSON/World/config/currency-reference.json",
+  "region-config":       "JS/JSON/World/config/region-config.json",
+  "region-lore":         "JS/JSON/World/config/region-lore.json",
+};
+
+DEVOUR.utils.ensureParentFolder = async function(filePath) {
+  var idx = filePath.lastIndexOf("/");
+  if (idx === -1) return;
+  var parts = filePath.slice(0, idx).split("/");
+  var cur = "";
+  for (var i = 0; i < parts.length; i++) {
+    cur = cur ? cur + "/" + parts[i] : parts[i];
+    if (!app.vault.getAbstractFileByPath(cur)) {
+      await app.vault.createFolder(cur);
+    }
+  }
+};
+
 DEVOUR.utils.saveConfig = async function(filename, data) {
   try {
-    var path = "config/" + filename + ".json";
+    var path = DEVOUR.utils.CFG_PATH_MAP[filename] || ("JS/JSON/World/config/" + filename + ".json");
     var content = JSON.stringify(data, null, 2);
     var f = app.vault.getAbstractFileByPath(path);
     if (f) {
       await app.vault.modify(f, content);
     } else {
+      await DEVOUR.utils.ensureParentFolder(path);
       await app.vault.create(path, content);
     }
     if (filename === "region-assets-cache") {
@@ -820,7 +846,7 @@ DEVOUR.state = {
 // ── 5. PERSISTENCE ───────────────────────────────────────────
 async function loadPersistedOverrides() {
   try {
-    var f = app.vault.getAbstractFileByPath("config/devour-state.json");
+    var f = app.vault.getAbstractFileByPath("JS/JSON/World/data/devour-state.json");
     if (f) {
       var raw = await app.vault.cachedRead(f);
       var parsed = JSON.parse(raw);
@@ -846,11 +872,12 @@ async function savePersistedOverrides() {
       showAuthorNotes: DEVOUR.state.showAuthorNotes,
       _savedAt:        new Date().toISOString(),
     }, null, 2);
-    var f = app.vault.getAbstractFileByPath("config/devour-state.json");
+    var f = app.vault.getAbstractFileByPath("JS/JSON/World/data/devour-state.json");
     if (f) {
       await app.vault.modify(f, data);
     } else {
-      await app.vault.create("config/devour-state.json", data);
+      await DEVOUR.utils.ensureParentFolder("JS/JSON/World/data/devour-state.json");
+      await app.vault.create("JS/JSON/World/data/devour-state.json", data);
     }
   } catch(e) {
     console.error("[DEVOUR] Failed to save overrides:", e);
@@ -859,16 +886,16 @@ async function savePersistedOverrides() {
 
 // ── 6. TABS CONFIG ───────────────────────────────────────────
 var TAB_DEFS = [
-  { id: "market",      label: "Market",      icon: "&#9876;",   module: "System/modules/market.js"      },
-  { id: "commissions", label: "Commissions", icon: "&#128203;", module: "System/modules/commissions.js" },
-  { id: "dungeons",    label: "Dungeons",    icon: "&#11041;",  module: "System/modules/dungeons.js"    },
-  { id: "guilds",      label: "Guilds",      icon: "&#9873;",   module: "System/modules/guilds.js"      },
-  { id: "factions",    label: "Factions",    icon: "&#9670;",   module: "System/modules/factions.js"    },
-  { id: "calendar",    label: "Calendar",    icon: "&#9716;",   module: "System/modules/calendar.js"    },
-  { id: "regions",     label: "Regions",     icon: "&#9673;",   module: "System/modules/regions.js"      },
-  { id: "economy",     label: "Economy",     icon: "&#9838;",   module: "System/modules/economy.js"     },
-  { id: "shop",        label: "Shops",       icon: "&#9962;",   module: "System/modules/shop.js"        },
-  { id: "generate",    label: "Generate",    icon: "&#9997;",   module: "System/modules/generate.js"    },
+  { id: "market",      label: "Market",      icon: "&#9876;",   module: "JS/JSON/World/modules/market.js"      },
+  { id: "commissions", label: "Commissions", icon: "&#128203;", module: "JS/JSON/World/modules/commissions.js" },
+  { id: "dungeons",    label: "Dungeons",    icon: "&#11041;",  module: "JS/JSON/World/modules/dungeons.js"    },
+  { id: "guilds",      label: "Guilds",      icon: "&#9873;",   module: "JS/JSON/World/modules/guilds.js"      },
+  { id: "factions",    label: "Factions",    icon: "&#9670;",   module: "JS/JSON/World/modules/factions.js"    },
+  { id: "calendar",    label: "Calendar",    icon: "&#9716;",   module: "JS/JSON/World/modules/calendar.js"    },
+  { id: "regions",     label: "Regions",     icon: "&#9673;",   module: "JS/JSON/World/modules/regions.js"      },
+  { id: "economy",     label: "Economy",     icon: "&#9838;",   module: "JS/JSON/World/modules/economy.js"     },
+  { id: "shop",        label: "Shops",       icon: "&#9962;",   module: "JS/JSON/World/modules/shop.js"        },
+  { id: "generate",    label: "Generate",    icon: "&#9997;",   module: "JS/JSON/World/modules/generate.js"    },
 ];
 
 function getActiveTabDef() {
@@ -1134,14 +1161,14 @@ function renderShell(container) {
       btnCfg.textContent = "…";
       console.log("[DEVOUR] Config reload started");
       var results = await Promise.all([
-        loadJSON("config/world-config.json"),
-        loadJSON("config/economy-reference.json"),
-        loadJSON("config/region-config.json"),
-        loadJSON("config/currency-reference.json"),
-        loadJSON("config/assets-cache.json"),
-        loadJSON("config/shops-config.json"),
-        loadJSON("config/region-lore.json"),
-        loadJSON("config/region-assets-cache.json"),
+        loadJSON("JS/JSON/World/data/world-config.json"),
+        loadJSON("JS/JSON/World/config/economy-reference.json"),
+        loadJSON("JS/JSON/World/config/region-config.json"),
+        loadJSON("JS/JSON/World/config/currency-reference.json"),
+        loadJSON("JS/JSON/World/data/assets-cache.json"),
+        loadJSON("JS/JSON/World/data/shops-config.json"),
+        loadJSON("JS/JSON/World/config/region-lore.json"),
+        loadJSON("JS/JSON/World/data/region-assets-cache.json"),
       ]);
       DEVOUR.cfg.world             = results[0] || DEVOUR.cfg.world;
       DEVOUR.cfg.economy           = results[1] || DEVOUR.cfg.economy;
@@ -1348,14 +1375,14 @@ async function mountActiveModule(container) {
 
   // ── Steps: config files (sequential for live progress) ───
   var cfgDefs = [
-    { key: "world",        path: "config/world-config.json"        },
-    { key: "economy",      path: "config/economy-reference.json"    },
-    { key: "regions",      path: "config/region-config.json"        },
-    { key: "currency",     path: "config/currency-reference.json"   },
-    { key: "assets",       path: "config/assets-cache.json"         },
-    { key: "shops",        path: "config/shops-config.json"         },
-    { key: "regionLore",   path: "config/region-lore.json"          },
-    { key: "regionAssets", path: "config/region-assets-cache.json"  },
+    { key: "world",        path: "JS/JSON/World/data/world-config.json"        },
+    { key: "economy",      path: "JS/JSON/World/config/economy-reference.json"    },
+    { key: "regions",      path: "JS/JSON/World/config/region-config.json"        },
+    { key: "currency",     path: "JS/JSON/World/config/currency-reference.json"   },
+    { key: "assets",       path: "JS/JSON/World/data/assets-cache.json"         },
+    { key: "shops",        path: "JS/JSON/World/data/shops-config.json"         },
+    { key: "regionLore",   path: "JS/JSON/World/config/region-lore.json"          },
+    { key: "regionAssets", path: "JS/JSON/World/data/region-assets-cache.json"  },
   ];
 
   var cfgResults = {};
@@ -1388,7 +1415,7 @@ async function mountActiveModule(container) {
       + 'font-size:10px;color:#e05555;letter-spacing:0.06em;max-width:340px;width:100%">'
       + '&#x26A0; Missing required config files.<br>'
       + 'world-config.json or region-config.json not found.<br>'
-      + 'Check your config/ folder.</div>');
+      + 'Check your JS/JSON/World/ folders.</div>');
     return;
   }
 

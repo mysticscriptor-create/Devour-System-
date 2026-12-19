@@ -84,7 +84,7 @@ if (!DEVOUR._mktState) {
 var state = DEVOUR._mktState;
 
 // ── PERSISTENCE: World State & Clearance ─────────────────────
-var PERSIST_PATH = "config/devour-state.json";
+var PERSIST_PATH = "JS/JSON/World/data/devour-state.json";
 
 function loadPersistedState() {
   try {
@@ -111,7 +111,9 @@ function savePersistedState() {
     var f = app.vault.getAbstractFileByPath(PERSIST_PATH);
     var content = JSON.stringify(data, null, 2);
     if (f) app.vault.modify(f, content);
-    else   app.vault.create(PERSIST_PATH, content);
+    else if (DEVOUR.utils && DEVOUR.utils.ensureParentFolder) {
+      DEVOUR.utils.ensureParentFolder(PERSIST_PATH).then(function() { return app.vault.create(PERSIST_PATH, content); });
+    } else app.vault.create(PERSIST_PATH, content);
   } catch(e) {
     console.error("[DEVOUR Market] Failed to persist state:", e);
   }

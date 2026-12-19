@@ -25,10 +25,7 @@ let _dataPromise = null;
 async function _loadLMCAData() {
     if (_dataLoaded) return;
     const paths = [
-        "lmca_data.json",
-        "Meta/Scripts/lmca_data.json",
-        "Scripts/lmca_data.json",
-        "_data/lmca_data.json"
+        "JS/JSON/Overseer/config/lmca_data.json"
     ];
     for (const path of paths) {
         try {
