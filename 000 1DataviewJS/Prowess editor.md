@@ -3,5 +3,5 @@ obsidianUIMode: preview
 ---
 
 ```dataviewjs
-await dv.view("JS/JSON/Shared/scripts/prowess_editor_v2")
+await dv.view("Dataviewjs_Dependacies/Shared/scripts/prowess_editor_v2")
 ```

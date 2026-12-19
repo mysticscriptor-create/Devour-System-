@@ -289,7 +289,7 @@ function fmtNum(n) {
 // ─────────────────────────────────────────────────────────────
 // SIGIL CACHE SYSTEM
 // ─────────────────────────────────────────────────────────────
-const SIGIL_CACHE_PATH = "JS/JSON/Overseer/cache/overseer_sigil_cache.json";
+const SIGIL_CACHE_PATH = "Dataviewjs_Dependacies/Overseer/cache/overseer_sigil_cache.json";
 const SIGIL_SIZES = [16, 20, 22, 35];
 const SIGIL_VERSION = Object.values(TIER_COLOR).join('');
 if (typeof window.OvSigilCache === 'undefined') { window.OvSigilCache = null; }
@@ -512,7 +512,7 @@ async function switchMode(mode) {
         if (lmcaModule) {
             lmcaModule.render(body, headerTitleEl, headerSubtitleEl);
         } else {
-            body.innerHTML = '<div style="padding:40px;text-align:center;color:#5e7a96;font-family:Share Tech Mono,monospace;">[ LMCA MODULE NOT FOUND ]</div><div style="padding:20px;text-align:center;color:#3a4e64;font-size:0.7em;font-family:Share Tech Mono,monospace;">Ensure LMCA.js exists at JS/JSON/Overseer/scripts/LMCA.js</div>';
+            body.innerHTML = '<div style="padding:40px;text-align:center;color:#5e7a96;font-family:Share Tech Mono,monospace;">[ LMCA MODULE NOT FOUND ]</div><div style="padding:20px;text-align:center;color:#3a4e64;font-size:0.7em;font-family:Share Tech Mono,monospace;">Ensure LMCA.js exists at Dataviewjs_Dependacies/Overseer/scripts/LMCA.js</div>';
         }
     }
 }
@@ -800,8 +800,8 @@ let lmcaLoaded = false;
 async function loadLMCA() {
     if (lmcaLoaded || window.LMCA) return window.LMCA;
     try {
-        const file = app.vault.getAbstractFileByPath("JS/JSON/Overseer/scripts/LMCA.js");
-        if (!file) { console.log("[Overseer] LMCA.js not found at JS/JSON/Overseer/scripts/LMCA.js"); return null; }
+        const file = app.vault.getAbstractFileByPath("Dataviewjs_Dependacies/Overseer/scripts/LMCA.js");
+        if (!file) { console.log("[Overseer] LMCA.js not found at Dataviewjs_Dependacies/Overseer/scripts/LMCA.js"); return null; }
         const content = await app.vault.cachedRead(file);
         const fn = new Function('dv', 'app', 'makeDropdown', 'fmtNum', 'STRIP_HTML', 'parseColors', 'getScroller', content);
         fn(dv, app, makeDropdown, fmtNum, STRIP_HTML, parseColors, getScroller);
@@ -1304,7 +1304,7 @@ async function renderDetail(p, listItem) {
     const prowV4Target = detailContent.querySelector(`#prow-v4-${cleanId}`);
     if (prowV4Target) {
         try {
-            dv.view("JS/JSON/Shared/scripts/prowess_v4", {
+            dv.view("Dataviewjs_Dependacies/Shared/scripts/prowess_v4", {
                 container: prowV4Target,
                 rvMap: {
                     rank:       p.rank,

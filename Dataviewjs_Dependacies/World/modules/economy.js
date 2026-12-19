@@ -21,7 +21,7 @@ var showAuthorNotes = shellState.showAuthorNotes || false;
 // ── SELF-LOAD points.json ────────────────────────────────────
 var PTS_CFG = DEVOUR.cfg.points || null;
 if (!PTS_CFG && app && app.vault) {
-  var ptsPaths = ["JS/JSON/World/config/points.json"];
+  var ptsPaths = ["Dataviewjs_Dependacies/World/config/points.json"];
   (function tryLoad(i) {
     if (i >= ptsPaths.length) return;
     app.vault.adapter.exists(ptsPaths[i]).then(function(exists) {
@@ -125,8 +125,8 @@ function saveJSON(path, data) {
     } else app.vault.create(path, content);
   } catch(e) { console.error("[DEVOUR Economy] Failed to save " + path + ":", e); }
 }
-function saveCurrencyConfig() { saveJSON("JS/JSON/World/config/currency-reference.json", CURR_CFG); }
-function saveEconomyConfig()  { saveJSON("JS/JSON/World/config/economy-reference.json",  ECON_CFG); }
+function saveCurrencyConfig() { saveJSON("Dataviewjs_Dependacies/World/config/currency-reference.json", CURR_CFG); }
+function saveEconomyConfig()  { saveJSON("Dataviewjs_Dependacies/World/config/economy-reference.json",  ECON_CFG); }
 
 // ── CANONICAL RATE HELPERS & PROPAGATION ─────────────────────
 var GRADE_CODE_MAP = {
@@ -1615,7 +1615,7 @@ function buildPointsPanel() {
     return '<div class="pts-loading">' +
       '<div class="pts-loading-icon">◆</div>' +
       '<div class="pts-loading-text">Loading point systems...</div>' +
-      '<div class="pts-loading-sub">Reading JS/JSON/World/config/points.json</div>' +
+      '<div class="pts-loading-sub">Reading Dataviewjs_Dependacies/World/config/points.json</div>' +
       '</div>';
   }
   if (!systems.length) return div("no-results", "-- No point systems defined --");

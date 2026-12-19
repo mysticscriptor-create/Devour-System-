@@ -25,7 +25,7 @@ let _dataPromise = null;
 async function _loadLMCAData() {
     if (_dataLoaded) return;
     const paths = [
-        "JS/JSON/Overseer/config/lmca_data.json"
+        "Dataviewjs_Dependacies/Overseer/config/lmca_data.json"
     ];
     for (const path of paths) {
         try {

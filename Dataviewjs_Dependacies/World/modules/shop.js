@@ -140,7 +140,7 @@ function saveShops(shops) {
   SHOPS_CFG.shops = shops;
   DEVOUR.cfg.shops = SHOPS_CFG;
   try {
-    var shopPath = "JS/JSON/World/data/shops-config.json";
+    var shopPath = "Dataviewjs_Dependacies/World/data/shops-config.json";
     var f = app.vault.getAbstractFileByPath(shopPath);
     var content = JSON.stringify(SHOPS_CFG, null, 2);
     if (f) app.vault.modify(f, content);
@@ -154,7 +154,7 @@ function saveShops(shops) {
 
 function saveAssets() {
   try {
-    var assetPath = "JS/JSON/World/data/assets-cache.json";
+    var assetPath = "Dataviewjs_Dependacies/World/data/assets-cache.json";
     var f = app.vault.getAbstractFileByPath(assetPath);
     var content = JSON.stringify(DEVOUR.cfg.assets, null, 2);
     if (f) app.vault.modify(f, content);

@@ -18,11 +18,11 @@ const rvMap  = input.rvMap  || {};
 const traits = input.traits || [];
 
 // ── PATHS ─────────────────────────────────────────────────────
-const CONFIG_PATH      = "JS/JSON/Shared/config/prowess_config.json";
-const BASE_PATH        = "JS/JSON/Shared/data/prowess_base.json";
-const CACHE_PATH       = "JS/JSON/Shared/data/marc_prowess_cache.json";
-const SPRITE_JSON_PATH = "JS/JSON/Shared/cache/prowess_sprite.json";
-const ICON_MODES_PATH  = "JS/JSON/Shared/data/prowess_icon_modes.json";
+const CONFIG_PATH      = "Dataviewjs_Dependacies/Shared/config/prowess_config.json";
+const BASE_PATH        = "Dataviewjs_Dependacies/Shared/data/prowess_base.json";
+const CACHE_PATH       = "Dataviewjs_Dependacies/Shared/data/marc_prowess_cache.json";
+const SPRITE_JSON_PATH = "Dataviewjs_Dependacies/Shared/cache/prowess_sprite.json";
+const ICON_MODES_PATH  = "Dataviewjs_Dependacies/Shared/data/prowess_icon_modes.json";
 
 // ── DISPLAY ───────────────────────────────────────────────────
 const COLORS = {
@@ -551,7 +551,7 @@ async function callAI(prompt, config) {
     const apiKey   = provider?.key;
     const model    = config.activeModel;
     if (!apiKey || apiKey.includes('YOUR_')) {
-        new Notice('API Key missing in JS/JSON/Shared/config/prowess_config.json', 6000);
+        new Notice('API Key missing in Dataviewjs_Dependacies/Shared/config/prowess_config.json', 6000);
         return null;
     }
     let url, headers, body;
@@ -837,7 +837,7 @@ async function renderMarcProwess() {
 
     const config = await loadFile(CONFIG_PATH, null);
     if (!config) {
-        container.createEl('div', { text: '⚠️ JS/JSON/Shared/config/prowess_config.json not found.' });
+        container.createEl('div', { text: '⚠️ Dataviewjs_Dependacies/Shared/config/prowess_config.json not found.' });
         return;
     }
 

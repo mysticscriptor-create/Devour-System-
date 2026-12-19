@@ -84,7 +84,7 @@ if (!DEVOUR._mktState) {
 var state = DEVOUR._mktState;
 
 // ── PERSISTENCE: World State & Clearance ─────────────────────
-var PERSIST_PATH = "JS/JSON/World/data/devour-state.json";
+var PERSIST_PATH = "Dataviewjs_Dependacies/World/data/devour-state.json";
 
 function loadPersistedState() {
   try {

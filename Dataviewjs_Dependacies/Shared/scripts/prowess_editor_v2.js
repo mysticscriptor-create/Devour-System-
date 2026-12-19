@@ -12,9 +12,9 @@
 const container = dv.container;
 
 // ── FILE PATHS ─────────────────────────────────────────────────
-const BASE_PATH       = "JS/JSON/Shared/data/prowess_base.json";
-const CACHE_PATH      = "JS/JSON/Shared/data/prowess_cache.json";
-const MARC_PATH       = "JS/JSON/Shared/data/marc_prowess_cache.json";
+const BASE_PATH       = "Dataviewjs_Dependacies/Shared/data/prowess_base.json";
+const CACHE_PATH      = "Dataviewjs_Dependacies/Shared/data/prowess_cache.json";
+const MARC_PATH       = "Dataviewjs_Dependacies/Shared/data/marc_prowess_cache.json";
 
 // ── COLORS ─────────────────────────────────────────────────────
 const COLORS = {

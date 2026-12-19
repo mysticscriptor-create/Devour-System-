@@ -20,13 +20,13 @@ const _input = (typeof input !== "undefined") ? input : {};
 
 const PROWESS = {
   version: "2.0.0",
-  configPath: "JS/JSON/Shared/config/prowess_config.json",
-  chaptersFolder: _input?.chaptersFolder || "JS/JSON/ProwessTracker/data/Chapters",
-  rawChaptersFolder: _input?.rawChaptersFolder || "JS/JSON/ProwessTracker/data/RawChapters",
-  charactersFolder: _input?.charactersFolder || "JS/JSON/ProwessTracker/data/Characters",
-  settingsPath: "JS/JSON/ProwessTracker/data/settings.json",
+  configPath: "Dataviewjs_Dependacies/Shared/config/prowess_config.json",
+  chaptersFolder: _input?.chaptersFolder || "Dataviewjs_Dependacies/ProwessTracker/data/Chapters",
+  rawChaptersFolder: _input?.rawChaptersFolder || "Dataviewjs_Dependacies/ProwessTracker/data/RawChapters",
+  charactersFolder: _input?.charactersFolder || "Dataviewjs_Dependacies/ProwessTracker/data/Characters",
+  settingsPath: "Dataviewjs_Dependacies/ProwessTracker/data/settings.json",
   splitDelimiter: "\n---SPLIT---\n",
-  imageCachePath: "JS/JSON/ProwessTracker/cache/image_cache.json",
+  imageCachePath: "Dataviewjs_Dependacies/ProwessTracker/cache/image_cache.json",
 };
 
 const DEFAULT_SETTINGS = {
@@ -36,9 +36,9 @@ const DEFAULT_SETTINGS = {
   accentColor: "#d4a853",
   defaultApiProvider: "aistudio",
   defaultModel: "gemini-2.5-flash",
-  chaptersFolder: "JS/JSON/ProwessTracker/data/Chapters",
-  rawChaptersFolder: "JS/JSON/ProwessTracker/data/RawChapters",
-  charactersFolder: "JS/JSON/ProwessTracker/data/Characters",
+  chaptersFolder: "Dataviewjs_Dependacies/ProwessTracker/data/Chapters",
+  rawChaptersFolder: "Dataviewjs_Dependacies/ProwessTracker/data/RawChapters",
+  charactersFolder: "Dataviewjs_Dependacies/ProwessTracker/data/Characters",
   // Sticky panel settings (new in v2.0)
   stickyPanelEnabled: true,
   stickyPanelItems: ["characters", "locations", "factions", "artifacts", "timers"],
@@ -88,7 +88,7 @@ async function loadSettings() {
 
 async function saveSettings(settings) {
   try {
-    await ensureFolder("JS/JSON/ProwessTracker/data");
+    await ensureFolder("Dataviewjs_Dependacies/ProwessTracker/data");
     const file = app.vault.getAbstractFileByPath(PROWESS.settingsPath);
     const data = JSON.stringify(settings, null, 2);
     if (file) {
@@ -110,7 +110,7 @@ async function saveSettings(settings) {
 
 async function saveImageCache(base64Data, fileName, mimeType) {
   try {
-    await ensureFolder("JS/JSON/ProwessTracker/cache");
+    await ensureFolder("Dataviewjs_Dependacies/ProwessTracker/cache");
     const cache = { base64Data, fileName, mimeType, savedAt: Date.now() };
     const content = JSON.stringify(cache, null, 2);
     const file = app.vault.getAbstractFileByPath(PROWESS.imageCachePath);
@@ -1199,7 +1199,7 @@ async function openChapterSubmissionModal(container) {
       <div class="prowess-tab-content hidden" id="tab-file">
         <div class="prowess-folder-select">
           <label>Chapters Folder:</label>
-          <input type="text" id="chapters-folder-path" value="${settings.rawChaptersFolder || PROWESS.rawChaptersFolder}" placeholder="JS/JSON/ProwessTracker/data/RawChapters">
+          <input type="text" id="chapters-folder-path" value="${settings.rawChaptersFolder || PROWESS.rawChaptersFolder}" placeholder="Dataviewjs_Dependacies/ProwessTracker/data/RawChapters">
           <button class="prowess-btn secondary" id="load-folder-btn">Load Files</button>
         </div>
         <div class="prowess-file-list" id="file-list"></div>
@@ -3708,7 +3708,7 @@ async function initProwessTracker() {
     container.innerHTML = `
       <div class="prowess-error-state">
         <div>Configuration Required</div>
-        <p>Create <code>JS/JSON/Shared/config/prowess_config.json</code> with your API keys.</p>
+        <p>Create <code>Dataviewjs_Dependacies/Shared/config/prowess_config.json</code> with your API keys.</p>
         <pre>${JSON.stringify({
           activeProvider: "aistudio",
           activeModel: "gemini-2.5-flash",

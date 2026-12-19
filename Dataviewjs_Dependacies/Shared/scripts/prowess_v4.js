@@ -5,12 +5,12 @@
 // ─────────────────────────────────────────────────────────────
 
 const { container, rvMap } = input;
-const CACHE_PATH        = "JS/JSON/Shared/data/prowess_cache.json";
-const CONFIG_PATH       = "JS/JSON/Shared/config/prowess_config.json";
-const BASE_PATH         = "JS/JSON/Shared/data/prowess_base.json";
-const SPRITE_PATH       = "JS/JSON/Shared/assets/sprite.svg";
-const SPRITE_JSON_PATH  = "JS/JSON/Shared/cache/prowess_sprite.json";
-const ICON_MODES_PATH   = "JS/JSON/Shared/data/prowess_icon_modes.json";
+const CACHE_PATH        = "Dataviewjs_Dependacies/Shared/data/prowess_cache.json";
+const CONFIG_PATH       = "Dataviewjs_Dependacies/Shared/config/prowess_config.json";
+const BASE_PATH         = "Dataviewjs_Dependacies/Shared/data/prowess_base.json";
+const SPRITE_PATH       = "Dataviewjs_Dependacies/Shared/assets/sprite.svg";
+const SPRITE_JSON_PATH  = "Dataviewjs_Dependacies/Shared/cache/prowess_sprite.json";
+const ICON_MODES_PATH   = "Dataviewjs_Dependacies/Shared/data/prowess_icon_modes.json";
 
 async function ensureParentDir(filePath) {
     const idx = filePath.lastIndexOf('/');
@@ -185,7 +185,7 @@ async function generateSingleMissing(vital, targetRV, bounds, config) {
     const providerData = config.providers[config.activeProvider];
     const apiKey = providerData.key;
     const model = config.activeModel;
-    if (!apiKey || apiKey.includes("YOUR_")) { new Notice("API Key missing in JS/JSON/Shared/config/prowess_config.json", 6000); return null; }
+    if (!apiKey || apiKey.includes("YOUR_")) { new Notice("API Key missing in Dataviewjs_Dependacies/Shared/config/prowess_config.json", 6000); return null; }
     const FIELD_RULES = {
         power:      `power.lift       → weight they can lift (kg or tons)\npower.strike     → punch force (kg-f) and velocity (km/h or Mach)\npower.impact     → environmental destruction radius and effect\npower.precision  → calibration of force output; focused control vs collateral risk`,
         speed:      `speed.burst      → max velocity (km/h or Mach)\nspeed.sustained  → maintainable cruising speed\nspeed.reaction   → reaction time (ms)\nspeed.movement   → 3D movement quality through complex terrain`,
@@ -221,7 +221,7 @@ async function generateRankMissing(vital, rank, targetRV, rankBounds, config) {
     const providerData = config.providers[config.activeProvider];
     const apiKey = providerData.key;
     const model = config.activeModel;
-    if (!apiKey || apiKey.includes("YOUR_")) { new Notice("API Key missing in JS/JSON/Shared/config/prowess_config.json", 6000); return null; }
+    if (!apiKey || apiKey.includes("YOUR_")) { new Notice("API Key missing in Dataviewjs_Dependacies/Shared/config/prowess_config.json", 6000); return null; }
 
     const FIELD_RULES = {
         vitality:        `vitality.resistance  → damage absorption threshold before injury registers (kg-f or % reduction)\nvitality.recovery    → rate of wound/tissue regeneration (severity and time)\nvitality.resilience  → resistance to status effects: poison, crushing pressure, extremes\nvitality.lifespan    → effective biological age ceiling given accelerated cellular repair\nvitality.stamina     → sustained combat output before core fatigue begins\nvitality.env         → survivable environmental extremes (temperature, pressure, vacuum)`,
@@ -980,7 +980,7 @@ async function renderProwess(container, rvMap) {
     container.style.cssText = 'font-family:var(--font-text);padding:4px 0;will-change:transform;transform:translateZ(0);';
 
     const config = await loadFile(CONFIG_PATH, null);
-    if (!config) { container.createEl('div', { text: "⚠️ JS/JSON/Shared/config/prowess_config.json not found." }); return; }
+    if (!config) { container.createEl('div', { text: "⚠️ Dataviewjs_Dependacies/Shared/config/prowess_config.json not found." }); return; }
 
     const baseFile     = await loadFile(BASE_PATH, null);
     const currentCache = await loadFile(CACHE_PATH, { power: [], speed: [], perception: [], vitality: [], energy: [], speed_rank: [], perception_rank: [] });
@@ -1170,7 +1170,7 @@ async function renderProwess(container, rvMap) {
                     const rawSvg = await app.vault.adapter.read(SPRITE_PATH);
                     await buildSpriteCache(rawSvg);
                 } else {
-                    new Notice("⚠ JS/JSON/Shared/assets/sprite.svg not found.", 5000);
+                    new Notice("⚠ Dataviewjs_Dependacies/Shared/assets/sprite.svg not found.", 5000);
                 }
             }
         );
