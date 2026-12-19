@@ -5,9 +5,9 @@
   "accentColor": "#000000",
   "defaultApiProvider": "aistudio",
   "defaultModel": "gemini-2.5-flash",
-  "chaptersFolder": "Prowess/Chapters",
-  "rawChaptersFolder": "Prowess/RawChapters",
-  "charactersFolder": "Prowess/Characters",
+  "chaptersFolder": "Dataviewjs_Dependacies/ProwessTracker/data/Chapters",
+  "rawChaptersFolder": "Dataviewjs_Dependacies/ProwessTracker/data/RawChapters",
+  "charactersFolder": "Dataviewjs_Dependacies/ProwessTracker/data/Characters",
   "stickyPanelEnabled": true,
   "stickyPanelItems": [
     "characters",
