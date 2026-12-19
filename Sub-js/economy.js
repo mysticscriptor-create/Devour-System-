@@ -126,62 +126,112 @@ function saveJSON(path, data) {
 function saveCurrencyConfig() { saveJSON("config/currency-reference.json", CURR_CFG); }
 function saveEconomyConfig()  { saveJSON("config/economy-reference.json",  ECON_CFG); }
 
-// ── RATE PROPAGATION ─────────────────────────────────────────
-function propagateRateChange(changedCode, newRate) {
-  var tbl = CURR_CFG.conversion_table || [];
+// ── CANONICAL RATE HELPERS & PROPAGATION ─────────────────────
+var GRADE_CODE_MAP = {
+  "Low-grade ◈":  "LOW◈",
+  "Mid-grade ◈":  "MID◈",
+  "High-grade ◈": "HIGH◈",
+  "Standard ▣":   "CORE▣"
+};
+var CRYSTAL_RATIO_FROM_LOW = {
+  "LOW◈":  1,
+  "MID◈":  100,
+  "HIGH◈": 10000
+};
+function getConvRow(code) {
+  var tbl = (CURR_CFG && Array.isArray(CURR_CFG.conversion_table)) ? CURR_CFG.conversion_table : [];
   for (var i = 0; i < tbl.length; i++) {
-    if (tbl[i].code === changedCode) {
-      tbl[i].rate = newRate;
-      tbl[i].to_credits = String(newRate);
-      break;
+    if (tbl[i].code === code) return tbl[i];
+  }
+  return null;
+}
+function getCanonicalRate(code) {
+  if (code === "CRED") return 1;
+  var row = getConvRow(code);
+  if (!row) return null;
+  var r = Number(row.rate);
+  return (isFinite(r) && r > 0) ? Math.round(r) : null;
+}
+function setCanonicalRate(code, rate) {
+  var row = getConvRow(code);
+  if (!row) return;
+  row.rate = Math.round(rate);
+  delete row.to_credits;
+}
+function resolveGradeCode(g) {
+  if (!g) return null;
+  return g.code || GRADE_CODE_MAP[g.grade] || null;
+}
+function stripDuplicateTierFields() {
+  if (!CURR_CFG) return;
+  if (Array.isArray(CURR_CFG.conversion_table)) {
+    for (var ci = 0; ci < CURR_CFG.conversion_table.length; ci++) {
+      delete CURR_CFG.conversion_table[ci].to_credits;
     }
+  }
+  if (Array.isArray(CURR_CFG.tiers)) {
+    for (var ti = 0; ti < CURR_CFG.tiers.length; ti++) {
+      var tier = CURR_CFG.tiers[ti];
+      delete tier.base_value;
+      delete tier.provisional_credits_equivalent;
+      if (Array.isArray(tier.grades)) {
+        for (var gi = 0; gi < tier.grades.length; gi++) {
+          delete tier.grades[gi].value_credits;
+          delete tier.grades[gi].value_credits_display;
+        }
+      }
+    }
+  }
+}
+
+function propagateRateChange(changedCode, newRate) {
+  if (typeof newRate !== "number" || !isFinite(newRate) || newRate <= 0) {
+    alert("Valid positive rate required.");
+    return false;
+  }
+  if (changedCode === "CRED") {
+    setCanonicalRate("CRED", 1);
+    stripDuplicateTierFields();
+    saveCurrencyConfig();
+    return true;
   }
   if (changedCode === "CRED_USD") {
     CURR_CFG.credit_usd = newRate;
     if (ECON_CFG) ECON_CFG.credit_usd_equivalent = newRate;
+    saveCurrencyConfig();
+    saveEconomyConfig();
+    return true;
   }
   if (changedCode === "AP") {
     CURR_CFG.ap_credit_rate = newRate;
     if (ECON_CFG) ECON_CFG.ap_credit_rate = newRate;
+    saveCurrencyConfig();
+    saveEconomyConfig();
+    return true;
   }
-  if (CURR_CFG.tiers) {
-    for (var ti = 0; ti < CURR_CFG.tiers.length; ti++) {
-      var tier = CURR_CFG.tiers[ti];
-      if (tier.id === "essence_crystals" && changedCode === "LOW◈") {
-        tier.base_value = newRate;
-        if (tier.grades) {
-          for (var gi = 0; gi < tier.grades.length; gi++) {
-            var g = tier.grades[gi];
-            if (g.grade === "Low-grade ◈") {
-              g.value_credits = newRate;
-              g.value_credits_display = newRate.toLocaleString() + " ₵";
-            }
-            if (g.grade === "Mid-grade ◈") {
-              g.value_credits = newRate * 100;
-              g.value_credits_display = (newRate * 100).toLocaleString() + " ₵";
-            }
-            if (g.grade === "High-grade ◈") {
-              g.value_credits = newRate * 10000;
-              g.value_credits_display = (newRate * 10000).toLocaleString() + " ₵";
-            }
-          }
-        }
-        for (var ci = 0; ci < tbl.length; ci++) {
-          if (tbl[ci].code === "MID◈")  { tbl[ci].rate = newRate * 100;   tbl[ci].to_credits = String(newRate * 100); }
-          if (tbl[ci].code === "HIGH◈") { tbl[ci].rate = newRate * 10000; tbl[ci].to_credits = String(newRate * 10000); }
-        }
-      }
-      if (tier.id === "dungeon_cores" && changedCode === "CORE▣") {
-        tier.base_value = newRate;
-        if (tier.grades && tier.grades[0]) {
-          tier.grades[0].value_credits = newRate;
-          tier.grades[0].value_credits_display = newRate.toLocaleString() + " ₵";
-        }
-      }
+  if (CRYSTAL_RATIO_FROM_LOW[changedCode]) {
+    var roundedRate = Math.round(newRate);
+    var ratio = CRYSTAL_RATIO_FROM_LOW[changedCode];
+    if (ratio > 1 && roundedRate % ratio !== 0) {
+      alert(changedCode + " rate must be a multiple of " + ratio.toLocaleString() +
+        " ₵ to preserve the exact 1:" + ratio.toLocaleString() + " relationship with Low Crystal.");
+      return false;
     }
+    var lowRate = Math.round(roundedRate / ratio);
+    if (lowRate < 1) {
+      alert("Resulting Low Crystal rate must be at least 1 ₵.");
+      return false;
+    }
+    setCanonicalRate("LOW◈", lowRate);
+    setCanonicalRate("MID◈", lowRate * 100);
+    setCanonicalRate("HIGH◈", lowRate * 10000);
+  } else {
+    setCanonicalRate(changedCode, newRate);
   }
+  stripDuplicateTierFields();
   saveCurrencyConfig();
   saveEconomyConfig();
+  return true;
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -1091,7 +1141,9 @@ function buildTiersPanel() {
         var g = t.grades[gi];
         var gCls = currClass(g.grade) || symClass;
         if (gCls === "cs-default") gCls = symClass;
-        var gDisp = g.value_credits_display || (typeof g.value_credits === "number" ? g.value_credits.toLocaleString() + " ₵" : g.value_credits);
+        var gCode = resolveGradeCode(g);
+        var gRate = gCode ? getCanonicalRate(gCode) : null;
+        var gDisp = gRate !== null ? (gRate.toLocaleString() + " ₵") : "—";
         html += '<div class="currency-grade"><span class="' + gCls + '">' + esc(g.grade) + '</span>' +
           '<span class="grade-val ' + gCls + '">' + esc(gDisp) + '</span>' +
           (g.source ? '<span class="grade-source">' + esc(g.source) + '</span>' : '') + '</div>';
@@ -1115,9 +1167,11 @@ function buildTiersPanel() {
 
 function buildTierEditor(tier) {
   var gradesHtml = (tier.grades || []).map(function(g, gi) {
+    var gCode = resolveGradeCode(g);
+    var gRate = gCode ? getCanonicalRate(gCode) : "";
     return '<div class="te-grade-row">' +
       '<input class="sf-input te-grade" data-gi="' + gi + '" data-field="grade" value="' + esc(g.grade) + '" placeholder="Grade">' +
-      '<input class="sf-input te-grade te-grade-val" data-gi="' + gi + '" data-field="value_credits" value="' + esc(g.value_credits) + '" placeholder="Value in credits">' +
+      '<input class="sf-input te-grade te-grade-val" data-gi="' + gi + '" data-field="rate" type="number" min="1" step="1" value="' + esc(gRate) + '" placeholder="Value in credits">' +
       '</div>';
   }).join('');
   var exHtml = (tier.examples || []).map(function(ex, ei) {
@@ -1162,13 +1216,14 @@ function buildConversionPanel() {
       if (state.editingConv === row.code) {
         out += buildConvEditor(row, symClass);
       } else {
-        var rateVal = row.to_credits || row.rate;
+        var rateNum = Number(row.rate);
+        var rateDisp = (isFinite(rateNum) && rateNum > 0) ? rateNum.toLocaleString() : "—";
         out += '<div class="conv-ed-row" data-code="' + esc(row.code) + '">' +
-          '<span class="conv-ed-currency"><strong class="' + symClass + '">' + esc(row.code) + '</strong> <span class="conv-ed-name">' + esc(row.name || "") + '</span></span>' +
-          '<span class="conv-ed-rate-val ' + symClass + '">' + esc(String(rateVal)) + ' ₵</span>' +
-          (showUSD ? '<span class="conv-ed-usd-val">' + fmtUSD(parseFloat(rateVal)||1) + '</span>' : '') +
+          '<span class="conv-ed-currency"><strong class="' + symClass + '">' + esc(row.code) + '</strong> <span class="conv-ed-name">' + esc(row.name || "") + (row.provisional ? ' (provisional)' : '') + '</span></span>' +
+          '<span class="conv-ed-rate-val ' + symClass + '">' + esc(rateDisp) + ' ₵</span>' +
+          (showUSD ? '<span class="conv-ed-usd-val">' + ((isFinite(rateNum) && rateNum > 0) ? fmtUSD(rateNum) : "—") + '</span>' : '') +
           '<span class="conv-ed-actions">' +
-          '<button class="mkt-btn-sm conv-edit-btn" data-code="' + esc(row.code) + '">&#9998;</button>' +
+          (row.code !== "CRED" ? '<button class="mkt-btn-sm conv-edit-btn" data-code="' + esc(row.code) + '">&#9998;</button>' : '') +
           (row.code !== "CRED" ? '<button class="mkt-btn-sm conv-del-btn danger" data-code="' + esc(row.code) + '">&#10005;</button>' : '') +
           '</span></div>';
       }
@@ -1200,17 +1255,99 @@ function buildConversionPanel() {
     out += '</div>';
   }
 
-  // Conversion reference
-  if (CURR_CFG && CURR_CFG.conversion_reference && CURR_CFG.conversion_reference.length) {
-    out += sectionTitle("Conversion Reference", "var(--econ-amber)");
-    out += renderAutoTable(CURR_CFG.conversion_reference, null, {
-      fields: detectColumns(CURR_CFG.conversion_reference)
+  // Derived Conversion reference (computed live from conversion_table[].rate)
+  var derivedRef = buildDerivedConversionReference();
+  if (derivedRef.length) {
+    out += sectionTitle("Conversion Reference (Valuation Only)", "var(--econ-amber)");
+    out += '<div class="info-banner"><em>Note</em>Derived directly from Exchange Rates above. Physical Crystals and Dungeon Cores cannot be spent in fractions; any ratio below is a whole-unit or valuation equivalent only.</div>';
+    out += renderAutoTable(derivedRef, null, {
+      fields: ["from", "to_credits", "to_usd", "whole_unit_equiv", "note"]
     });
   }
 
   out += sectionTitle("Cross-Reference Matrix", "var(--econ-amber)");
   out += buildCrossReference();
   return out;
+}
+
+function buildDerivedConversionReference() {
+  var rows = [];
+  if (!CURR_CFG) return rows;
+  var usdRate = (typeof CURR_CFG.credit_usd === "number" && CURR_CFG.credit_usd > 0) ? CURR_CFG.credit_usd : null;
+  function fmtUsdExact(credits) {
+    if (usdRate === null) return "—";
+    var uv = credits * usdRate;
+    if (uv < 1000) return "$" + uv.toFixed(uv % 1 === 0 ? 0 : 2);
+    return "$" + Math.round(uv).toLocaleString();
+  }
+  if (typeof CURR_CFG.ap_credit_rate === "number" && CURR_CFG.ap_credit_rate > 0) {
+    rows.push({
+      from: "1 AP (LMCA)",
+      to_credits: CURR_CFG.ap_credit_rate + " ₵",
+      to_usd: fmtUsdExact(CURR_CFG.ap_credit_rate),
+      whole_unit_equiv: "—",
+      note: "LMCA internal rate only; not universally exchangeable."
+    });
+  }
+  var lowRate = getCanonicalRate("LOW◈");
+  var midRate = getCanonicalRate("MID◈");
+  var highRate = getCanonicalRate("HIGH◈");
+  var coreRate = getCanonicalRate("CORE▣");
+  var voidRate = getCanonicalRate("VOID✦");
+
+  rows.push({
+    from: "1 ₵",
+    to_credits: "1 ₵",
+    to_usd: fmtUsdExact(1),
+    whole_unit_equiv: lowRate ? (lowRate.toLocaleString() + " ₵ = 1 Low ◈") : "—",
+    note: "Baseline currency unit."
+  });
+  if (lowRate) {
+    rows.push({
+      from: "1 Low ◈",
+      to_credits: lowRate.toLocaleString() + " ₵",
+      to_usd: fmtUsdExact(lowRate),
+      whole_unit_equiv: (midRate && midRate % lowRate === 0) ? ((midRate / lowRate).toLocaleString() + " Low ◈ = 1 Mid ◈") : "—",
+      note: "Physical unit (cannot be split)."
+    });
+  }
+  if (midRate) {
+    rows.push({
+      from: "1 Mid ◈",
+      to_credits: midRate.toLocaleString() + " ₵",
+      to_usd: fmtUsdExact(midRate),
+      whole_unit_equiv: (lowRate && midRate % lowRate === 0) ? ((midRate / lowRate).toLocaleString() + " Low ◈") : "—",
+      note: "Physical unit (cannot be split)."
+    });
+  }
+  if (highRate) {
+    rows.push({
+      from: "1 High ◈",
+      to_credits: highRate.toLocaleString() + " ₵",
+      to_usd: fmtUsdExact(highRate),
+      whole_unit_equiv: (coreRate && coreRate % highRate === 0) ? ((coreRate / highRate).toLocaleString() + " High ◈ = 1 ▣") : "—",
+      note: "Physical unit (cannot be split)."
+    });
+  }
+  if (coreRate) {
+    rows.push({
+      from: "1 ▣ Core",
+      to_credits: coreRate.toLocaleString() + " ₵",
+      to_usd: fmtUsdExact(coreRate),
+      whole_unit_equiv: (highRate && coreRate % highRate === 0) ? ((coreRate / highRate).toLocaleString() + " High ◈") : "—",
+      note: "National-level transactions only; requires explicit acceptance."
+    });
+  }
+  if (voidRate) {
+    rows.push({
+      from: "1 ✦ Shard",
+      to_credits: voidRate.toLocaleString() + " ₵",
+      to_usd: fmtUsdExact(voidRate),
+      whole_unit_equiv: (coreRate && voidRate % coreRate === 0) ? ((voidRate / coreRate).toLocaleString() + " ▣") : "—",
+      note: "PROVISIONAL / LOCKED — excluded from current-world pricing."
+    });
+  }
+  return rows;
 }
 
 function buildNewCurrencyForm() {
@@ -1225,7 +1362,7 @@ function buildNewCurrencyForm() {
 }
 
 function buildConvEditor(row, symClass) {
-  var rateVal = parseFloat(row.to_credits || row.rate) || 1;
+  var rateVal = Number(row.rate) || 1;
   return '<div class="conv-ed-row conv-editing">' +
     '<span class="conv-ed-currency"><strong class="' + (symClass||'cs-default') + '">' + esc(row.code) + '</strong></span>' +
     '<input class="sf-input conv-rate-input" id="ce-rate" type="number" step="1" min="1" value="' + rateVal + '">' +
@@ -1244,10 +1381,10 @@ function buildCrossReference() {
   for (var hi = 0; hi < n; hi++) out += '<span class="xref-cell xref-head ' + currClass(table[hi].code) + '">' + esc(table[hi].code) + '</span>';
   out += '</div>';
   for (var fi = 0; fi < n; fi++) {
-    var from = table[fi]; var fromRate = parseFloat(from.to_credits||from.rate)||1;
+    var from = table[fi]; var fromRate = Number(from.rate) || 1;
     out += '<div class="xref-row"><span class="xref-cell xref-from ' + currClass(from.code) + '">' + esc(from.code) + '</span>';
     for (var ti2 = 0; ti2 < n; ti2++) {
-      var to = table[ti2]; var toRate = parseFloat(to.to_credits||to.rate)||1;
+      var to = table[ti2]; var toRate = Number(to.rate) || 1;
       if (fi === ti2) { out += '<span class="xref-cell xref-same">—</span>'; continue; }
       var cr = fromRate / toRate;
       var d = cr < 0.01 ? cr.toExponential(2) : cr < 1 ? cr.toFixed(4) : cr < 100 ? cr.toFixed(2) : cr.toFixed(0);
@@ -1732,25 +1869,34 @@ function render() {
     tier.description = (container.querySelector("#te-desc")?.value || tier.description).trim();
     var lockedCb = container.querySelector("#te-locked");
     if (lockedCb) tier.locked = lockedCb.checked;
+    var rateOk = true;
+    var pendingRateUpdates = [];
     container.querySelectorAll(".te-grade[data-gi]").forEach(function(inp) {
       var gi = parseInt(inp.dataset.gi);
       if (!tier.grades || !tier.grades[gi]) return;
-      if (inp.dataset.field === "value_credits") {
+      if (inp.dataset.field === "rate") {
+        var gCode = resolveGradeCode(tier.grades[gi]);
         var num = Number(String(inp.value).replace(/[^0-9.]/g, ""));
-        if (!isNaN(num) && num > 0) {
-          tier.grades[gi].value_credits = Math.round(num);
-          tier.grades[gi].value_credits_display = Math.round(num).toLocaleString() + " ₵";
-        } else {
-          tier.grades[gi].value_credits = inp.value;
+        var cur = gCode ? getCanonicalRate(gCode) : null;
+        if (gCode && isFinite(num) && num > 0 && Math.round(num) !== cur) {
+          pendingRateUpdates.push({ code: gCode, rate: Math.round(num) });
         }
       } else {
         tier.grades[gi][inp.dataset.field] = inp.value;
       }
     });
+    for (var pu = 0; pu < pendingRateUpdates.length; pu++) {
+      if (!propagateRateChange(pendingRateUpdates[pu].code, pendingRateUpdates[pu].rate)) {
+        rateOk = false;
+        break;
+      }
+    }
+    if (!rateOk) return;
     container.querySelectorAll(".te-grade[data-ei]").forEach(function(inp) {
       var ei = parseInt(inp.dataset.ei);
       if (tier.examples && tier.examples[ei]) tier.examples[ei][inp.dataset.field] = inp.value;
     });
+    stripDuplicateTierFields();
     state.editingTier = null; saveCurrencyConfig(); render();
   });
   var teCancel = container.querySelector("#te-cancel");
@@ -1763,12 +1909,12 @@ function render() {
   if (ncSave) ncSave.addEventListener("click", function() {
     var code = (container.querySelector("#nc-code")?.value||"").trim().toUpperCase();
     var name = (container.querySelector("#nc-name")?.value||"").trim();
-    var rate = parseFloat(container.querySelector("#nc-rate")?.value||"1");
+    var rate = Math.round(parseFloat(container.querySelector("#nc-rate")?.value||"1"));
     if (!code) { alert("Code required"); return; }
     if (isNaN(rate)||rate<=0) { alert("Valid rate required"); return; }
     if (CURR_CFG.conversion_table.some(function(r) { return r.code===code; })) { alert("Code exists"); return; }
-    CURR_CFG.conversion_table.push({code:code, name:name||code, rate:rate, to_credits:String(rate)});
-    CURR_CFG.conversion_table.sort(function(a,b) { return (parseFloat(b.rate)||1)-(parseFloat(a.rate)||1); });
+    CURR_CFG.conversion_table.push({code:code, name:name||code, rate:rate});
+    CURR_CFG.conversion_table.sort(function(a,b) { return (Number(b.rate)||1)-(Number(a.rate)||1); });
     state.newCurrency = null; propagateRateChange(code, rate); render();
   });
   var ncCancel = container.querySelector("#nc-cancel");
@@ -1791,8 +1937,8 @@ function render() {
     var code = ceSave.dataset.code;
     var newRate = parseFloat(container.querySelector("#ce-rate")?.value||"1");
     if (isNaN(newRate)||newRate<=0) { alert("Valid rate required"); return; }
+    if (!propagateRateChange(code, newRate)) return;
     state.editingConv = null;
-    propagateRateChange(code, newRate);
     render();
   });
   var ceCancel = container.querySelector("#ce-cancel");

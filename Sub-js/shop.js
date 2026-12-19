@@ -27,19 +27,10 @@ var MAJOR_CATS = [
 ];
 
 var GRAY_DISCOUNT = 0.65;
-var RANK_MULT = {
-  "F":1,"E":8,"D":60,"C":500,"B":4000,
-  "A":25000,"S":180000,"SS":1500000,"SSS":12000000
-};
 var PHASE_MOD = {"-":0.80,"":1.00,"+":1.25,"++":1.50,"+++":2.00};
 var RARITY_MOD = {
   "Common":1.0,"Uncommon":1.5,"Rare":3.0,
   "Epic":6.0,"Legendary":15.0,"Unique":40.0,"Mythic":100.0
-};
-var CAT_FLOOR = {
-  "Weapons":200,"Armor":150,"Equipment":130,"Consumables":50,
-  "Supplements":2000,"Materials":30,"Crystals":60,"Cores":80,
-  "Creatures":500,"Artifacts":400,"Information":200,"Services":100
 };
 var BM_MULT = {
   "bm-low":1.30,"bm-mid":1.60,"bm-high":2.20,
@@ -346,7 +337,8 @@ function buildCard(item, shopMod) {
   }
 
   var curShop = state.detailShop ? getShopById(state.detailShop) : null;
-  var allowCores = !!(curShop && curShop.accept_cores === true) || item.accept_cores === true;
+  var itemBlocksCores = item.accept_cores === false || item.allow_cores === false;
+  var allowCores = !!(curShop && curShop.accept_cores === true) && !itemBlocksCores;
   var rawLocal = calcPrice(item, shopRegion, shopMod);
   var sameReg  = orig === shopRegion;
 
@@ -725,13 +717,14 @@ function render() {
           var path = card.getAttribute("data-item-path");
           var item = allItems.filter(function(i) { return i.path === path; })[0];
           if (item) {
+            var itemBlocksCores = item.accept_cores === false || item.allow_cores === false;
             DEVOUR.utils.openItemPopup(item, {
               region: shopReg,
               ws: ws,
               showUSD: showUSD,
               shopMod: shopModVal,
               routeTag: getRouteTag(item.origin || "Aethelgard Reach", shopReg),
-              allowCores: shopAllowCores || item.accept_cores === true,
+              allowCores: shopAllowCores && !itemBlocksCores,
               priceLabel: "Price (" + activeShop.name + ")"
             });
           }

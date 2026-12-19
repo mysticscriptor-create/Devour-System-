@@ -117,15 +117,6 @@ DEVOUR.utils._CURR_META = {
   "CRED":  { label: "Credits",      plural: "Credits",       shortLabel: "₵",      symbol: "₵", cls: "price-credit",       physical: false, nationalOnly: false }
 };
 
-DEVOUR.utils._DEFAULT_CONVERSION_TABLE = [
-  { code: "VOID✦", name: "Void Shard",   rate: 500000000000, provisional: true },
-  { code: "CORE▣", name: "Dungeon Core", rate: 500000000 },
-  { code: "HIGH◈", name: "High Essence", rate: 100000000 },
-  { code: "MID◈",  name: "Mid Essence",  rate: 1000000 },
-  { code: "LOW◈",  name: "Low Essence",  rate: 10000 },
-  { code: "CRED",  name: "Credits",      rate: 1 }
-];
-
 DEVOUR.utils._PRICE_MODS = {
   ROUTE_MUL: {0:1.00,1:1.10,2:1.30,3:1.60,4:2.00,5:2.60},
   PHASE_MOD: {"-":0.80,"":1.00,"+":1.25,"++":1.50,"+++":2.00},
@@ -144,18 +135,16 @@ DEVOUR.utils._PRICE_MODS = {
 DEVOUR.utils.getCurrencyDenominations = function(opts) {
   opts = opts || {};
   var cfg = DEVOUR.cfg.currency;
-  var rawTable = (cfg && Array.isArray(cfg.conversion_table) && cfg.conversion_table.length)
-    ? cfg.conversion_table
-    : DEVOUR.utils._DEFAULT_CONVERSION_TABLE;
+  var rawTable = (cfg && Array.isArray(cfg.conversion_table)) ? cfg.conversion_table : [];
   var allowCores = opts.allowCores === true;
-  var includeAllCores = opts.includeCores === true;
   var list = [];
 
   for (var i = 0; i < rawTable.length; i++) {
     var row = rawTable[i];
     if (!row || row.provisional === true) continue;
-    var rate = Number(row.rate || row.to_credits);
+    var rate = Number(row.rate);
     if (!rate || !isFinite(rate) || rate <= 0) continue;
+    if (row.code === "CORE▣" && !allowCores) continue;
     var meta = DEVOUR.utils._CURR_META[row.code];
     if (!meta) {
       meta = {
@@ -168,7 +157,6 @@ DEVOUR.utils.getCurrencyDenominations = function(opts) {
         nationalOnly: false
       };
     }
-    if (row.code === "CORE▣" && !allowCores && !includeAllCores) continue;
     list.push({
       code: row.code,
       name: row.name || meta.label,
@@ -183,7 +171,7 @@ DEVOUR.utils.getCurrencyDenominations = function(opts) {
     });
   }
 
-  // Ensure Credits baseline always exists
+  // Ensure Credits baseline (1 ₵) always exists even if currency config is unavailable
   var hasCred = false;
   for (var j = 0; j < list.length; j++) {
     if (list[j].code === "CRED") { hasCred = true; break; }
@@ -201,17 +189,24 @@ DEVOUR.utils.getCurrencyDenominations = function(opts) {
 };
 
 DEVOUR.utils.getCoreRate = function() {
-  var denoms = DEVOUR.utils.getCurrencyDenominations({ includeCores: true });
-  for (var i = 0; i < denoms.length; i++) {
-    if (denoms[i].code === "CORE▣") return denoms[i].rate;
+  var cfg = DEVOUR.cfg.currency;
+  var rawTable = (cfg && Array.isArray(cfg.conversion_table)) ? cfg.conversion_table : [];
+  for (var i = 0; i < rawTable.length; i++) {
+    var row = rawTable[i];
+    if (row && row.code === "CORE▣" && row.provisional !== true) {
+      var rate = Number(row.rate);
+      if (rate && isFinite(rate) && rate > 0) return Math.round(rate);
+    }
   }
-  return 500000000;
+  return null;
 };
 
 DEVOUR.utils.formatUSD = function(rawCredits) {
   var cfg = DEVOUR.cfg.currency;
-  var rate = (cfg && typeof cfg.credit_usd === "number" && cfg.credit_usd > 0) ? cfg.credit_usd : 0.50;
-  var uv = Math.max(0, Number(rawCredits) || 0) * rate;
+  if (!cfg || typeof cfg.credit_usd !== "number" || !isFinite(cfg.credit_usd) || cfg.credit_usd <= 0) {
+    return "";
+  }
+  var uv = Math.max(0, Number(rawCredits) || 0) * cfg.credit_usd;
   if      (uv >= 1000000000) return "$" + (uv / 1000000000).toFixed(1) + "B";
   else if (uv >= 1000000)    return "$" + (uv / 1000000).toFixed(1) + "M";
   else if (uv >= 1000)       return "$" + Math.round(uv / 1000) + "K";
@@ -232,9 +227,11 @@ DEVOUR.utils.formatDenomPart = function(part, compact) {
 DEVOUR.utils.calcPaymentBreakdown = function(rawCredits, startDenomCode, opts) {
   opts = opts || {};
   var total = Math.max(0, Math.round(Number(rawCredits) || 0));
-  var code = startDenomCode || "BEST";
-  var includeCores = (opts.allowCores === true) || (code === "CORE▣");
-  var denoms = DEVOUR.utils.getCurrencyDenominations({ allowCores: opts.allowCores === true, includeCores: includeCores });
+  var allowCores = opts.allowCores === true;
+  var requestedCode = startDenomCode || "BEST";
+  // Unauthorized callers cannot bypass Dungeon Core restriction by passing "CORE▣" directly
+  var code = (requestedCode === "CORE▣" && !allowCores) ? "BEST" : requestedCode;
+  var denoms = DEVOUR.utils.getCurrencyDenominations({ allowCores: allowCores });
 
   if (total === 0) {
     return {
@@ -254,7 +251,11 @@ DEVOUR.utils.calcPaymentBreakdown = function(rawCredits, startDenomCode, opts) {
     for (var mi = 0; mi < denoms.length; mi++) {
       if (denoms[mi].code === code) { matched = denoms[mi]; break; }
     }
-    if (matched) maxRate = matched.rate;
+    if (matched) {
+      maxRate = matched.rate;
+    } else {
+      code = "BEST";
+    }
   }
 
   var remaining = total;
@@ -399,9 +400,7 @@ DEVOUR.utils.getPayInOptions = function(rawCredits, opts) {
   opts = opts || {};
   var total = Math.max(0, Math.round(Number(rawCredits) || 0));
   var allowCores = opts.allowCores === true;
-  var coreRate = DEVOUR.utils.getCoreRate();
-  var showCoreOpt = allowCores || total >= coreRate;
-  var denoms = DEVOUR.utils.getCurrencyDenominations({ allowCores: allowCores, includeCores: showCoreOpt });
+  var denoms = DEVOUR.utils.getCurrencyDenominations({ allowCores: allowCores });
 
   var options = [{ code: "BEST", label: "Best mix", cls: "price-credit", nationalOnly: false }];
   for (var i = 0; i < denoms.length; i++) {
@@ -409,8 +408,9 @@ DEVOUR.utils.getPayInOptions = function(rawCredits, opts) {
     if (d.code === "CRED") {
       options.push({ code: "CRED", label: "Credits", cls: d.cls, nationalOnly: false });
     } else if (d.code === "CORE▣") {
-      if (showCoreOpt && total >= d.rate) {
-        options.push({ code: "CORE▣", label: "Core ▣", cls: d.cls, nationalOnly: !allowCores });
+      // Dungeon Cores require explicit transaction-level permission AND at least 1 whole Core
+      if (allowCores && total >= d.rate) {
+        options.push({ code: "CORE▣", label: "Core ▣", cls: d.cls, nationalOnly: true });
       }
     } else if (total >= d.rate) {
       options.push({ code: d.code, label: d.shortLabel, cls: d.cls, nationalOnly: false });
@@ -426,7 +426,7 @@ DEVOUR.utils.renderPayInBlock = function(rawCredits, opts) {
   var allowCores = opts.allowCores === true;
   var payOpts = DEVOUR.utils.getPayInOptions(total, { allowCores: allowCores });
   if (payOpts.length <= 2) {
-    // Only Best mix + Credits (price below 1 Low Crystal)
+    // Only Best mix + Credits (price below lowest eligible physical denomination)
     return '<div class="dv-payin-wrap">' +
       '<div class="dv-payin-head">Payment breakdown</div>' +
       '<div class="dv-payin-result"><span class="dv-pay-part price-credit">' + esc(total.toLocaleString() + " ₵") + '</span></div>' +
@@ -434,6 +434,12 @@ DEVOUR.utils.renderPayInBlock = function(rawCredits, opts) {
   }
 
   var initial = opts.initialCode || "BEST";
+  var validInitial = false;
+  for (var vi = 0; vi < payOpts.length; vi++) {
+    if (payOpts[vi].code === initial) { validInitial = true; break; }
+  }
+  if (!validInitial) initial = "BEST";
+
   var btns = "";
   for (var i = 0; i < payOpts.length; i++) {
     var o = payOpts[i];
@@ -445,9 +451,7 @@ DEVOUR.utils.renderPayInBlock = function(rawCredits, opts) {
 
   var bd = DEVOUR.utils.calcPaymentBreakdown(total, initial, { allowCores: allowCores });
   var note = "";
-  if (initial === "CORE▣" && !allowCores) {
-    note = '<div class="dv-payin-note">Equivalent only — Dungeon Cores are restricted to national-level transactions unless accepted by the merchant.</div>';
-  } else if (opts.shopMod && opts.shopMod !== 0) {
+  if (opts.shopMod && opts.shopMod !== 0) {
     note = '<div class="dv-payin-note">Includes ' + (opts.shopMod > 0 ? '+' : '') + opts.shopMod + '% shop modifier. Exact total: ' + esc(total.toLocaleString() + " ₵") + '</div>';
   }
 
@@ -473,16 +477,13 @@ DEVOUR.utils.bindPayInBlock = function(rootEl, rawCredits, opts) {
   btns.forEach(function(btn) {
     btn.addEventListener("click", function() {
       var code = btn.getAttribute("data-pay-code") || "BEST";
+      if (code === "CORE▣" && !allowCores) code = "BEST";
       btns.forEach(function(b) { b.classList.remove("active"); });
       btn.classList.add("active");
       var bd = DEVOUR.utils.calcPaymentBreakdown(total, code, { allowCores: allowCores });
       if (resEl) resEl.innerHTML = bd.html;
       if (noteEl) {
-        if (code === "CORE▣" && !allowCores) {
-          noteEl.innerHTML = '<div class="dv-payin-note">Equivalent only — Dungeon Cores are restricted to national-level transactions unless accepted by the merchant.</div>';
-        } else {
-          noteEl.innerHTML = '<div class="dv-payin-note">Exact total: ' + esc(total.toLocaleString() + " ₵") + '</div>';
-        }
+        noteEl.innerHTML = '<div class="dv-payin-note">Exact total: ' + esc(total.toLocaleString() + " ₵") + '</div>';
       }
     });
   });
@@ -549,7 +550,7 @@ DEVOUR.utils.openItemPopup = function(item, opts) {
   var ws = opts.ws || ((DEVOUR.cfg.world && DEVOUR.cfg.world.world_states && DEVOUR.cfg.world.world_states["Stable"]) || {});
   var showUSD = !!opts.showUSD;
   var shopMod = (opts.shopMod !== undefined && opts.shopMod !== null) ? opts.shopMod : 0;
-  var allowCores = opts.allowCores === true || item.accept_cores === true || item.allow_cores === true;
+  var allowCores = opts.allowCores === true;
   var orig = item.origin || "Aethelgard Reach";
   var cost = DEVOUR.utils.getRouteCost(orig, viewRegion);
   var rawLocal = DEVOUR.utils.calcItemPrice(item, viewRegion, ws, shopMod);

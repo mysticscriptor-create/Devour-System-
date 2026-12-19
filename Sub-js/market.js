@@ -203,7 +203,8 @@ function loadItems(showHidden) {
       difficulty:     p.difficulty      || "",
       description:    p.description     || "",
       shop_bind:      p.shop_bind       || null,
-      accept_cores:   p.accept_cores    === true || p.allow_cores === true,
+      accept_cores:   p.accept_cores === false ? false : (p.accept_cores === true ? true : null),
+      allow_cores:    p.allow_cores === false ? false : (p.allow_cores === true ? true : null),
     };
   }).filter(function(i) { return showHidden ? true : !i.lore_hidden; });
 }
@@ -271,7 +272,7 @@ function openItemPopup(item, viewRegion, ws, clrLvl, showUSD) {
     showUSD: showUSD,
     shopMod: 0,
     routeTag: getRouteTag(orig, viewRegion),
-    allowCores: item.accept_cores === true
+    allowCores: false
   });
 }
 
@@ -300,16 +301,16 @@ function buildCard(item, viewRegion, ws, clrLvl, showUSD, shopMod) {
   if (!rawLocal) {
     priceInner = '<span class="price-missing" title="starting_value not set">— no value —</span>';
   } else {
-    var fmtL = formatPrice(rawLocal, showUSD, { allowCores: item.accept_cores === true, maxCompactParts: 2 });
+    var fmtL = formatPrice(rawLocal, showUSD, { allowCores: false, maxCompactParts: 2 });
     priceInner = '<span class="price-credit card-price-val">' + esc(fmtL.creditsText) + '</span>';
     if (fmtL.equivHtml) priceInner += '<span class="card-price-equiv">' + fmtL.equivHtml + '</span>';
     if (fmtL.usd) priceInner += '<span class="price-usd">' + fmtL.usd + '</span>';
     if (!sameReg) {
-      var fmtO = formatPrice(calcPrice(item, orig, ws, 0), false, { allowCores: item.accept_cores === true });
+      var fmtO = formatPrice(calcPrice(item, orig, ws, 0), false, { allowCores: false });
       priceInner += '<span class="card-price-origin">' + esc(fmtO.creditsText) + ' @ src</span>';
     }
     if (item.market_legal && item.market_gray) {
-      var fmtG = formatPrice(Math.round(rawLocal * GRAY_DISCOUNT), false, { allowCores: item.accept_cores === true });
+      var fmtG = formatPrice(Math.round(rawLocal * GRAY_DISCOUNT), false, { allowCores: false });
       priceInner += '<span class="card-price-gray">gray: ' + esc(fmtG.creditsText) + '</span>';
     }
   }

@@ -1,15 +1,15 @@
 {
-  "notes": "Currency conversion reference for The Devour System. 1 ₵ ≈ $0.50 USD. AP conversion: 1 AP = 6 ₵ (LMCA internal rate, locked). AUDITED & CORRECTED — see audit-summary.md for full change log.",
+  "notes": "Currency conversion reference for The Devour System. 1 ₵ ≈ $0.50 USD. AP conversion: 1 AP = 6 ₵ (LMCA internal rate, locked). conversion_table[].rate is the single canonical numeric Credit rate for every denomination; derived tier grade values, displays, and cross-references are computed by JS from conversion_table[].rate.",
   "credit_usd": 0.5,
   "ap_credit_rate": 6,
 
   "tiers": [
     {
       "id": "credits",
+      "code": "CRED",
       "name": "Credits",
       "symbol": "₵",
       "rank_range": "F – E",
-      "base_value": 1,
       "description": "Standard currency. Used by civilians, Dormants, and low-rank Corebearers for everyday transactions. The baseline unit of the entire economy.",
       "examples": [
         { "item": "Street food (civilian)",           "price": "3–8 ₵" },
@@ -27,95 +27,80 @@
         { "item": "Commission: clear pest nest",      "price": "2,000 ₵ + livestock" },
         { "item": "Commission: Ashroot Moss",         "price": "8,000 ₵ + equipment" }
       ],
-      "_audit_note": "F-rank supplement updated from 500–3,000 to 2,000–5,000 ₵ (corrected per affordability audit). E-rank supplement updated from 15,000–80,000 to 50,000–200,000 ₵. F-rank weapon updated from 1,500–3,000 to 2,500–3,000 ₵. E-rank weapon updated from 150,000–200,000 to 300,000–400,000 ₵ (weapon price revision v2)."
+      "_audit_note": "F-rank supplement updated from 500–3,000 to 2,000–5,000 ₵ (corrected per affordability audit). E-rank supplement updated from 15,000–80,000 to 50,000–200,000 ₵. F-rank weapon updated from 1,500–3,000 to 2,500–3,000 ₵. E-rank weapon updated from 150,000–200,000 to 300,000–400,000 ₵ (weapon price revision v2). Duplicate base_value removed; rate derived from conversion_table[CRED].rate."
     },
     {
       "id": "essence_crystals",
       "name": "Essence Crystals",
       "symbol": "◈",
       "rank_range": "D – C",
-      "base_value": 10000,
       "description": "Harvested from dungeons. Used as both currency and industrial energy source. Grade increases with dungeon tier. The primary transactional currency above the credit tier.",
       "grades": [
-        { "grade": "Low-grade ◈",  "value_credits": 10000,      "value_credits_display": "10,000 ₵",       "source": "Tier-1/2 dungeons" },
-        { "grade": "Mid-grade ◈",  "value_credits": 1000000,    "value_credits_display": "1,000,000 ₵",    "source": "Tier-2/3 dungeons" },
-        { "grade": "High-grade ◈", "value_credits": 100000000,  "value_credits_display": "100,000,000 ₵",  "source": "Tier-3/4 dungeons" }
+        { "code": "LOW◈",  "grade": "Low-grade ◈",  "source": "Tier-1/2 dungeons" },
+        { "code": "MID◈",  "grade": "Mid-grade ◈",  "source": "Tier-2/3 dungeons" },
+        { "code": "HIGH◈", "grade": "High-grade ◈", "source": "Tier-3/4 dungeons" }
       ],
       "examples": [
-        { "item": "Tier-2 dungeon entry",                   "price": "1 Low ◈/day (10,000 ₵)" },
-        { "item": "D-rank Core Supplement (legal)",         "price": "15–60 Low ◈ (150,000–600,000 ₵)" },
-        { "item": "D-rank core (top-range)",                "price": "3,000–20,000 ₵ (up to 2 Low ◈)" },
-        { "item": "C-rank core",                            "price": "2–15 Low ◈ (20,000–150,000 ₵)" },
-        { "item": "D-rank weapon (Common)",                 "price": "150–200 Low ◈ (1,500,000–2,000,000 ₵)" },
-        { "item": "C-rank weapon (Common)",                 "price": "600–800 Low ◈ (6,000,000–8,000,000 ₵)" },
-        { "item": "Tier-3 dungeon entry",                   "price": "5–10 Low ◈/day (50,000–100,000 ₵)" },
-        { "item": "Commission: tame Emberscale Hawk",       "price": "6 Low ◈ (60,000 ₵)" },
-        { "item": "Commission: off-record escort",          "price": "14 Low ◈ (140,000 ₵)" },
-        { "item": "B-rank weapon (Common)",                 "price": "18–25 Mid ◈ (18,000,000–25,000,000 ₵)" },
-        { "item": "B-rank institutional contract (small)",  "price": "10–50 Mid ◈ (10,000,000–50,000,000 ₵)" },
-        { "item": "C-rank Core Supplement (legal)",         "price": "60–200 Low ◈ (600,000–2,000,000 ₵)" }
+        { "item": "Tier-2 dungeon entry",                   "price": "10,000 ₵/day" },
+        { "item": "D-rank Core Supplement (legal)",         "price": "150,000–600,000 ₵" },
+        { "item": "D-rank core (top-range)",                "price": "3,000–20,000 ₵" },
+        { "item": "C-rank core",                            "price": "20,000–150,000 ₵" },
+        { "item": "D-rank weapon (Common)",                 "price": "1,500,000–2,000,000 ₵" },
+        { "item": "C-rank weapon (Common)",                 "price": "6,000,000–8,000,000 ₵" },
+        { "item": "Tier-3 dungeon entry",                   "price": "50,000–100,000 ₵/day" },
+        { "item": "Commission: tame Emberscale Hawk",       "price": "60,000 ₵" },
+        { "item": "Commission: off-record escort",          "price": "140,000 ₵" },
+        { "item": "B-rank weapon (Common)",                 "price": "18,000,000–25,000,000 ₵" },
+        { "item": "B-rank institutional contract (small)",  "price": "10,000,000–50,000,000 ₵" },
+        { "item": "C-rank Core Supplement (legal)",         "price": "600,000–2,000,000 ₵" }
       ],
-      "_audit_note": "D-rank supplement price examples updated (15–60 Low ◈) to match corrected supplement_reference. Weapon prices updated per weapon price revision v2: D-rank weapon updated from 50–70 to 150–200 Low ◈, C-rank weapon updated from 250–300 to 600–800 Low ◈, B-rank weapon corrected to 18–25 Mid ◈ (18,000,000–25,000,000 ₵). D-rank core example expressed without fractional crystals. B-rank consumable example removed — B-rank no longer uses consumables per lore. C-rank supplement example retained."
+      "_audit_note": "All item-price examples converted to Credit-only values (no manual Crystal/Core equivalents). Duplicate base_value, value_credits, and value_credits_display removed; grade values are derived at runtime from conversion_table[].rate via grade.code (LOW◈, MID◈, HIGH◈). All underlying prices preserved unchanged."
     },
     {
       "id": "dungeon_cores",
+      "code": "CORE▣",
       "name": "Dungeon Cores",
       "symbol": "▣",
       "rank_range": "A – S",
-      "base_value": 500000000,
       "description": "Extracted from high-tier dungeon bosses. Extremely rare. Used only in national-level transactions. Each core is individually named and tracked by the ICA.",
       "grades": [
-        { "grade": "Standard ▣", "value_credits": 500000000, "value_credits_display": "500,000,000 ₵", "source": "Tier-3+ boss dungeons" }
+        { "code": "CORE▣", "grade": "Standard ▣", "source": "Tier-3+ boss dungeons" }
       ],
       "examples": [
-        { "item": "S-rank item (base)",                     "price": "20+ ▣ (10,000,000,000+ ₵)" },
+        { "item": "S-rank item (base)",                     "price": "10,000,000,000+ ₵" },
         { "item": "Dungeon access license (Tier-4)",         "price": "▣ range" },
-        { "item": "Mid-sized city economic value",           "price": "~12,000 ▣" },
-        { "item": "A-rank weapon (Common)",                  "price": "1 High ◈ + 50 Mid ◈ – 2 High ◈ (150,000,000–200,000,000 ₵)" },
-        { "item": "A-rank institutional contract (single)",  "price": "1–10 ▣ (500,000,000–5,000,000,000 ₵)" },
-        { "item": "National military deployment contract",   "price": "5–50 ▣ (2.5B–25B ₵)" },
-        { "item": "High-grade ◈ in ▣ terms",                "price": "0.2 ▣ per High ◈ (5 High ◈ = 1 ▣)" }
+        { "item": "Mid-sized city economic value",           "price": "~6,000,000,000,000 ₵" },
+        { "item": "A-rank weapon (Common)",                  "price": "150,000,000–200,000,000 ₵" },
+        { "item": "A-rank institutional contract (single)",  "price": "500,000,000–5,000,000,000 ₵" },
+        { "item": "National military deployment contract",   "price": "2,500,000,000–25,000,000,000 ₵" },
+        { "item": "High-grade ◈ in ▣ terms",                "price": "5 High ◈ = 1 ▣" }
       ],
-      "_audit_note": "Added A-rank weapon, A-rank institutional contract, and national military deployment examples to fulfill the ▣ (Dungeon Core) '3+ anchored use cases' requirement. A-rank weapon expressed in whole crystals (1 High ◈ + 50 Mid ◈ – 2 High ◈ = 150,000,000–200,000,000 ₵) per weapon price revision v2. Corrected High-grade ◈ in ▣ terms from 0.0002 to 0.2 ▣ (5 High ◈ = 1 ▣)."
+      "_audit_note": "All priced examples converted to Credit-only values (matching existing benchmarks and rates unchanged). 'Dungeon access license (Tier-4)' remains unresolved ('▣ range') because no Credit value is established in canon. 'High-grade ◈ in ▣ terms' uses whole-unit ratio '5 High ◈ = 1 ▣' rather than fractional 0.2 ▣. Duplicate base_value, value_credits, and value_credits_display removed; grade value derived from conversion_table[CORE▣].rate."
     },
     {
       "id": "void_shards",
+      "code": "VOID✦",
       "name": "Void Shards",
       "symbol": "✦",
       "rank_range": "S – SSS (Middle Realms)",
-      "base_value": null,
-      "description": "Not yet in circulation in the known world. Will appear in the Middle Realms arc. Value currently undefined in-world — the provisional conversion anchor below is for internal economy modeling only and should not appear as in-universe pricing.",
+      "description": "Not yet in circulation in the known world. Will appear in the Middle Realms arc. Value currently undefined in-world — the provisional conversion anchor in conversion_table (VOID✦) is for internal economy modeling only and must not appear as in-universe pricing.",
       "provisional_rate": "1 ✦ = 1,000 ▣",
       "provisional_only": true,
-      "provisional_credits_equivalent": 500000000000,
       "grades": [],
       "examples": [],
       "locked": true,
-      "_audit_note": "provisional_rate added per Step 1 requirement: '1 ✦ = 1,000 ▣ (provisional_only: true)'. This anchors future Middle Realms pricing at 1 ✦ = 1,000 ▣ = 500,000,000,000 ₵ without committing to final values. provisional_only flag set to true to prevent accidental use in current-arc pricing.",
+      "_audit_note": "provisional_only and locked flags retained to prevent accidental use in current-arc pricing. Duplicate base_value and provisional_credits_equivalent removed; provisional modeling rate lives solely in conversion_table[VOID✦].rate.",
       "_assumption": true
     }
   ],
 
   "conversion_table": [
-    { "code": "VOID✦",  "name": "Void Shard",     "rate": 500000000000, "to_credits": "500000000000", "provisional": true },
-    { "code": "CORE▣",  "name": "Dungeon Core",   "rate": 500000000,    "to_credits": "500000000" },
-    { "code": "HIGH◈",  "name": "High Essence",   "rate": 100000000,    "to_credits": "100000000" },
-    { "code": "MID◈",   "name": "Mid Essence",    "rate": 1000000,      "to_credits": "1000000" },
-    { "code": "LOW◈",   "name": "Low Essence",    "rate": 10000,        "to_credits": "10000" },
-    { "code": "CRED",   "name": "Credits",         "rate": 1,            "to_credits": "1" }
-  ],
-
-  "conversion_reference": [
-    { "from": "1 AP (LMCA)",  "to_credits": "6 ₵",            "to_usd": "$3",                "note": "LMCA internal rate only. AP is not universally exchangeable." },
-    { "from": "1 ₵",          "to_usd": "$0.50",               "to_crystal": "0.0001 Low ◈",  "to_core": "0.000000002 ▣" },
-    { "from": "1,000 ₵",      "to_usd": "$500",                "to_crystal": "0.1 Low ◈",     "to_core": "0.000002 ▣" },
-    { "from": "10,000 ₵",     "to_usd": "$5,000",              "to_crystal": "1 Low ◈",       "to_core": "0.00002 ▣" },
-    { "from": "1,000,000 ₵",  "to_usd": "$500,000",            "to_crystal": "100 Low ◈",     "to_core": "0.002 ▣" },
-    { "from": "1 Low ◈",      "to_credits": "10,000 ₵",        "to_usd": "$5,000",            "to_core": "0.00002 ▣" },
-    { "from": "1 Mid ◈",      "to_credits": "1,000,000 ₵",     "to_usd": "$500,000",          "to_core": "0.002 ▣" },
-    { "from": "1 High ◈",     "to_credits": "100,000,000 ₵",   "to_usd": "$50,000,000",       "to_core": "0.2 ▣" },
-    { "from": "1 ▣ Core",     "to_credits": "500,000,000 ₵",   "to_usd": "$250,000,000",      "to_crystal": "50,000 Low ◈" },
-    { "from": "1 ✦ Shard",    "to_credits": "500,000,000,000 ₵", "to_usd": "$250,000,000,000","to_core": "1,000 ▣", "provisional": true }
+    { "code": "VOID✦",  "name": "Void Shard",     "rate": 500000000000, "provisional": true },
+    { "code": "CORE▣",  "name": "Dungeon Core",   "rate": 500000000 },
+    { "code": "HIGH◈",  "name": "High Essence",   "rate": 100000000 },
+    { "code": "MID◈",   "name": "Mid Essence",    "rate": 1000000 },
+    { "code": "LOW◈",   "name": "Low Essence",    "rate": 10000 },
+    { "code": "CRED",   "name": "Credits",        "rate": 1 }
   ],
 
   "real_world_benchmarks": [
@@ -157,5 +142,5 @@
     { "label": "Mid-sized city value",                  "credits": "~6,000,000,000,000 ₵",         "usd": "~$3 Trillion" },
     { "label": "S-rank item (minimum)",                 "credits": "10,000,000,000+ ₵",            "usd": "$5 Billion+" }
   ],
-  "_audit_note": "real_world_benchmarks completely rebuilt from economy-reference.json as source of truth. Added net annual entries for all ranks (previously missing from currency-reference). Updated supplement prices (F, E, D) and weapon prices (F, E, D, C, B, A) to match corrected economy-reference values. Weapon price revision v2: E updated to 300,000–400,000 ₵, D to 1,500,000–2,000,000 ₵, C to 6,000,000–8,000,000 ₵, B to 18,000,000–25,000,000 ₵, A to 150,000,000–200,000,000 ₵. B-rank consumable example removed (B+ no longer uses consumables per lore). Both files are now in sync."
+  "_audit_note": "Phase 1 corrective pass: conversion_table[].rate is now the single canonical numeric source for all denomination values. Removed duplicate fields (conversion_table[].to_credits, tiers[].base_value, tiers[].grades[].value_credits, tiers[].grades[].value_credits_display, void_shards.provisional_credits_equivalent, and static conversion_reference table which is now derived dynamically in economy.js with valuation-only labeling). Converted all priced examples to Credits only. Existing rates, AP (6 ₵), USD ($0.50), and real_world_benchmarks remain unchanged."
 }
