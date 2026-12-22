@@ -384,41 +384,62 @@ function formatKillLogInline(log) {
     return entries.map(([r, c]) => `${c.toLocaleString()} \u00d7 ${escCalcHtml(r)}`).join(', ');
 }
 
+function resolveCalcEntry(entry, startIdx) {
+    if (!entry) return null;
+    const count = Number(entry.count);
+    if (!Number.isSafeInteger(count) || count <= 0) return null;
+    const normRank = normalizeRank(entry.rank);
+    const tIdx = RANKS.findIndex(r => r.rank === normRank);
+    if (tIdx < 0) return null;
+    const targetData = RANKS[tIdx];
+    const mult = getGapMultiplier(tIdx, startIdx);
+    const euEach = cleanEU(targetData.euPerKill * mult);
+    const entryEU = cleanEU(euEach * count);
+    return {
+        id: entry.id,
+        rank: targetData.rank,
+        count,
+        source: entry.source || 'queue',
+        tIdx,
+        diff: tIdx - startIdx,
+        tier: targetData.tier,
+        mult,
+        euEach,
+        entryEU
+    };
+}
+
 function trimEntriesToDailyCap(entries, startIdx, euCap) {
     const accepted = [];
     const removed = [];
     let acceptedEU = 0;
     let stopped = false;
 
-    for (const entry of (entries || [])) {
-        if (!entry || !entry.count || entry.count <= 0) continue;
-        const normRank = normalizeRank(entry.rank);
-        const tIdx = RANKS.findIndex(r => r.rank === normRank);
-        if (tIdx < 0) continue;
-        const canonRank = RANKS[tIdx].rank;
+    for (const rawEntry of (entries || [])) {
+        const res = resolveCalcEntry(rawEntry, startIdx);
+        if (!res) continue;
 
         if (stopped) {
-            removed.push({ rank: canonRank, count: entry.count });
+            removed.push({ rank: res.rank, count: res.count });
             continue;
         }
 
-        const euEach = cleanEU(RANKS[tIdx].euPerKill * getGapMultiplier(tIdx, startIdx));
-        if (euEach <= 0) {
-            accepted.push({ rank: canonRank, count: entry.count });
+        if (res.euEach <= 0) {
+            accepted.push({ rank: res.rank, count: res.count });
             continue;
         }
 
         const remainingCap = Math.max(0, euCap - acceptedEU);
-        const fit = Math.floor((remainingCap + CALC_EPS) / euEach);
-        if (fit >= entry.count) {
-            accepted.push({ rank: canonRank, count: entry.count });
-            acceptedEU = cleanEU(acceptedEU + entry.count * euEach);
+        const fit = Math.floor((remainingCap + CALC_EPS) / res.euEach);
+        if (fit >= res.count) {
+            accepted.push({ rank: res.rank, count: res.count });
+            acceptedEU = cleanEU(acceptedEU + res.entryEU);
         } else {
             if (fit > 0) {
-                accepted.push({ rank: canonRank, count: fit });
-                acceptedEU = cleanEU(acceptedEU + fit * euEach);
+                accepted.push({ rank: res.rank, count: fit });
+                acceptedEU = cleanEU(acceptedEU + fit * res.euEach);
             }
-            removed.push({ rank: canonRank, count: entry.count - fit });
+            removed.push({ rank: res.rank, count: res.count - fit });
             stopped = true;
         }
     }
@@ -438,32 +459,28 @@ function countKillsUsedForBreakthrough(entries, startIdx, currentEU, euRequired)
     let runningEU = cleanEU(currentEU);
     let crossed = runningEU + CALC_EPS >= euRequired;
 
-    for (const entry of (entries || [])) {
-        if (!entry || !entry.count || entry.count <= 0) continue;
-        const normRank = normalizeRank(entry.rank);
-        const tIdx = RANKS.findIndex(r => r.rank === normRank);
-        if (tIdx < 0) continue;
-        const canonRank = RANKS[tIdx].rank;
+    for (const rawEntry of (entries || [])) {
+        const res = resolveCalcEntry(rawEntry, startIdx);
+        if (!res) continue;
 
         if (crossed) {
-            discarded.push({ rank: canonRank, count: entry.count });
+            discarded.push({ rank: res.rank, count: res.count });
             continue;
         }
 
-        const euEach = cleanEU(RANKS[tIdx].euPerKill * getGapMultiplier(tIdx, startIdx));
         const needed = Math.max(0, euRequired - runningEU);
-        const killsToCross = euEach > 0 ? Math.ceil((needed - CALC_EPS) / euEach) : entry.count;
+        const killsToCross = res.euEach > 0 ? Math.ceil((needed - CALC_EPS) / res.euEach) : res.count;
 
-        if (killsToCross >= entry.count) {
-            used.push({ rank: canonRank, count: entry.count });
-            runningEU = cleanEU(runningEU + entry.count * euEach);
+        if (killsToCross >= res.count) {
+            used.push({ rank: res.rank, count: res.count });
+            runningEU = cleanEU(runningEU + res.entryEU);
             if (runningEU + CALC_EPS >= euRequired) crossed = true;
         } else {
             const take = Math.max(1, killsToCross);
-            used.push({ rank: canonRank, count: take });
-            runningEU = cleanEU(runningEU + take * euEach);
-            if (entry.count - take > 0) {
-                discarded.push({ rank: canonRank, count: entry.count - take });
+            used.push({ rank: res.rank, count: take });
+            runningEU = cleanEU(runningEU + take * res.euEach);
+            if (res.count - take > 0) {
+                discarded.push({ rank: res.rank, count: res.count - take });
             }
             crossed = true;
         }
@@ -510,31 +527,13 @@ function evaluateEssenceBatch(params) {
     let draftOnlyEU = 0;
 
     for (const rawEntry of entries) {
-        if (!rawEntry) continue;
-        const count = Number(rawEntry.count);
-        if (!Number.isSafeInteger(count) || count <= 0) continue;
-        const normRank = normalizeRank(rawEntry.rank);
-        const tIdx = RANKS.findIndex(r => r.rank === normRank);
-        if (tIdx < 0) continue;
-        const targetData = RANKS[tIdx];
-        const mult = getGapMultiplier(tIdx, startIdx);
-        const euEach = cleanEU(targetData.euPerKill * mult);
-        const entryEU = cleanEU(euEach * count);
+        const res = resolveCalcEntry(rawEntry, startIdx);
+        if (!res) continue;
 
-        validEntries.push({
-            id: rawEntry.id,
-            rank: targetData.rank,
-            count,
-            source: rawEntry.source || 'queue',
-            tIdx,
-            diff: tIdx - startIdx,
-            mult,
-            euEach,
-            entryEU
-        });
-        submittedEU = cleanEU(submittedEU + entryEU);
-        if (rawEntry.source === 'draft') draftOnlyEU = cleanEU(draftOnlyEU + entryEU);
-        else queueOnlyEU = cleanEU(queueOnlyEU + entryEU);
+        validEntries.push(res);
+        submittedEU = cleanEU(submittedEU + res.entryEU);
+        if (res.source === 'draft') draftOnlyEU = cleanEU(draftOnlyEU + res.entryEU);
+        else queueOnlyEU = cleanEU(queueOnlyEU + res.entryEU);
     }
 
     const submittedKills = aggregateKillCounts(validEntries);
@@ -2237,22 +2236,19 @@ async function renderDetail(p, listItem) {
             calcQueueEl.innerHTML = '';
             return;
         }
+        const qStartIdx = Math.max(0, RANKS.indexOf(getRankData(p.rank)));
         const qTotals = aggregateKillCounts(calcState.queue);
         let qEU = 0;
         const rowsHtml = calcState.queue.map((entry, idx) => {
-            const normR = normalizeRank(entry.rank);
-            const tIdx = RANKS.findIndex(r => r.rank === normR);
-            const tData = tIdx >= 0 ? RANKS[tIdx] : RANKS[0];
-            const mult = tIdx >= 0 ? getGapMultiplier(tIdx, rankIdx) : 1.0;
-            const unitEU = cleanEU(tData.euPerKill * mult);
-            const subEU = cleanEU(unitEU * entry.count);
-            qEU = cleanEU(qEU + subEU);
-            const cCol = TIER_COLOR[tData.tier] || '#ccc';
-            const multBadge = mult !== 1.0 ? ` <span class="ov-calc-q-mult">(${mult}\u00d7)</span>` : '';
+            const res = resolveCalcEntry(entry, qStartIdx);
+            if (!res) return '';
+            qEU = cleanEU(qEU + res.entryEU);
+            const cCol = TIER_COLOR[res.tier] || '#ccc';
+            const multBadge = res.mult !== 1.0 ? ` <span class="ov-calc-q-mult">(${res.mult}\u00d7)</span>` : '';
             return `<div class="ov-calc-queue-item" data-qidx="${idx}">
-                <span class="ov-calc-q-rank" style="color:${cCol}">${escCalcHtml(tData.rank)}</span>
-                <span class="ov-calc-q-qty">\u00d7 ${entry.count.toLocaleString()}</span>
-                <span class="ov-calc-q-eu">+${fmtNum(subEU)} EU${multBadge}</span>
+                <span class="ov-calc-q-rank" style="color:${cCol}">${escCalcHtml(res.rank)}</span>
+                <span class="ov-calc-q-qty">\u00d7 ${res.count.toLocaleString()}</span>
+                <span class="ov-calc-q-eu">+${fmtNum(res.entryEU)} EU${multBadge}</span>
                 <button type="button" class="ov-calc-queue-rm" data-rm-id="${entry.id}" title="Remove entry" aria-label="Remove entry">\u00d7</button>
             </div>`;
         }).join('');
@@ -2339,8 +2335,8 @@ async function renderDetail(p, listItem) {
                 : 'Exact breakthrough requirement met';
         }
 
-        const capText = `${ev.capacity.killsCap.toLocaleString()} kills / ${fmtNum(ev.capacity.euCap)} EU`;
-        const capSub = `Tier base ${ev.capacity.baseLimit} \u00d7 ${ev.capacity.mult}\u00d7 potential (${fmtNum(ev.capacity.sameRankYield)} EU/kill)`;
+        const capText = `${ev.capacity.killsCap.toLocaleString()} same-rank equiv. kills / ${fmtNum(ev.capacity.euCap)} EU`;
+        const capSub = `Daily limit: tier base ${ev.capacity.baseLimit} \u00d7 ${ev.capacity.mult}\u00d7 potential (${fmtNum(ev.capacity.sameRankYield)} EU/kill)`;
         const equivText = `${fmtEquivKills(ev.submittedEquivKills)} equiv. kills`;
         const equivSub = ev.submittedEU > 0
             ? `${fmtNum(ev.submittedEU)} EU relative to ${escCalcHtml(ev.startRankData.rank)} yield`
@@ -2349,8 +2345,8 @@ async function renderDetail(p, listItem) {
         const runsText = ev.targetEU > 0 ? `${ev.runsNeeded.toLocaleString()} ${ev.runsNeeded === 1 ? 'run' : 'runs'}` : '\u2014';
         const runsSub = ev.targetEU > 0
             ? (ev.validEntries.length > 0 && !ev.reachesBreakthrough
-                ? `After batch: ${ev.projectedRunsNeeded.toLocaleString()} run(s) left`
-                : `At ${ev.capacity.killsCap.toLocaleString()} same-rank kills/run`)
+                ? `After batch: ${ev.projectedRunsNeeded.toLocaleString()} est. run(s) left (assuming each run fills daily cap)`
+                : `Est. assuming each run fills daily cap (${ev.capacity.killsCap.toLocaleString()} same-rank equiv. kills)`)
             : 'No target set';
 
         const timeText = ev.targetEU > 0
@@ -2390,7 +2386,7 @@ async function renderDetail(p, listItem) {
             alertsHtml += `<div class="ov-calc-alert is-danger">
                 <div class="ov-calc-alert-title">\u26a0 Daily Absorption Limit Exceeded</div>
                 <div class="ov-calc-alert-grid">
-                    <div>Allowed Cap: <strong>${fmtNum(ev.capacity.euCap)} EU</strong> (${ev.capacity.killsCap} kills)</div>
+                    <div>Allowed Daily Cap: <strong>${fmtNum(ev.capacity.euCap)} EU</strong> (${ev.capacity.killsCap} equiv. kills)</div>
                     <div>Submitted Load: <strong>${fmtNum(ev.submittedEU)} EU</strong> (${fmtEquivKills(ev.submittedEquivKills)} equiv.)</div>
                     <div>Excess Essence: <strong>${fmtNum(ev.excessEU)} EU</strong></div>
                     <div>Excess Equiv. Kills: <strong>${fmtEquivKills(ev.excessEquivKills)}</strong></div>
@@ -2547,6 +2543,10 @@ async function renderDetail(p, listItem) {
     // Initial render of queue & live preview (restores state across collapse/expand & re-renders)
     renderCalcQueue();
     renderCalcPreview();
+    if (calcState.lastNotice && calcState.lastNotice.text) {
+        showCalcMsg(calcState.lastNotice.text, calcState.lastNotice.kind || 'info');
+        calcState.lastNotice = null;
+    }
 
     // ═══════════════════════════════════════════════════════════
     // FIX 1: ovRenderInFlight is set BEFORE processFrontMatter
@@ -2604,7 +2604,7 @@ async function renderDetail(p, listItem) {
                                 accentColor: '#ef4444',
                                 bodyHTML: `
                                     <div class="ov-calc-modal-kv">
-                                        <div class="ov-calc-modal-cell"><span>Allowed Capacity</span><strong>${fmtExactEU(preEval.capacity.euCap)} EU (${preEval.capacity.killsCap} kills)</strong></div>
+                                        <div class="ov-calc-modal-cell"><span>Allowed Daily Cap</span><strong>${fmtExactEU(preEval.capacity.euCap)} EU (${preEval.capacity.killsCap} equiv. kills)</strong></div>
                                         <div class="ov-calc-modal-cell"><span>Submitted Load</span><strong>${fmtExactEU(preEval.submittedEU)} EU (${fmtEquivKills(preEval.submittedEquivKills)} equiv.)</strong></div>
                                         <div class="ov-calc-modal-cell"><span>Excess Essence</span><strong>${fmtExactEU(preEval.excessEU)} EU</strong></div>
                                         <div class="ov-calc-modal-cell"><span>Excess Equiv. Kills</span><strong>${fmtEquivKills(preEval.excessEquivKills)}</strong></div>
@@ -2739,6 +2739,7 @@ async function renderDetail(p, listItem) {
                 // Bypasses Dataview cache latency that caused stale re-renders.
                 const updates = {};
                 let abortedTrimEmpty = false;
+                let legacyBackfillSkipped = false;
 
                 await app.fileManager.processFrontMatter(
                     app.vault.getAbstractFileByPath(filePath),
@@ -2748,20 +2749,34 @@ async function renderDetail(p, listItem) {
 
                         if (isLegacyEmptyBackfill) {
                             needsVitalsRecalc = true;
-                            const rIdx = RANKS.findIndex(r => r.rank === normalizeRank(fm.rank));
-                            if (rIdx > 0) {
-                                const autoKills = {};
-                                let totalAutoKills = 0;
-                                for (let i = 0; i < rIdx; i++) {
-                                    if (RANKS[i].euRequired > 0) {
-                                        const killsReq = Math.ceil(RANKS[i].euRequired / RANKS[i].euPerKill);
-                                        autoKills[RANKS[i].rank] = killsReq;
-                                        totalAutoKills += killsReq;
-                                    }
+                            const existingLog = (fm.kill_log && typeof fm.kill_log === 'object') ? { ...fm.kill_log } : {};
+                            const logSum = Object.values(existingLog).reduce((sum, c) => sum + Math.max(0, Number(c) || 0), 0);
+                            const existingKillsTotal = (typeof fm.kills === 'number' && Number.isFinite(fm.kills) && fm.kills > 0) ? fm.kills : 0;
+                            const hasHistoricalKills = logSum > 0 || existingKillsTotal > 0;
+
+                            if (hasHistoricalKills) {
+                                // Option A: Never overwrite, delete, or double-count existing historical records.
+                                // Only reconcile missing/zero fm.kills total from existing kill_log.
+                                if (existingKillsTotal <= 0 && logSum > 0) {
+                                    fm.kills = logSum;
                                 }
-                                if (Object.keys(autoKills).length > 0) {
-                                    fm.kill_log = autoKills;
-                                    fm.kills = totalAutoKills;
+                                legacyBackfillSkipped = true;
+                            } else {
+                                const rIdx = RANKS.findIndex(r => r.rank === normalizeRank(fm.rank));
+                                if (rIdx > 0) {
+                                    const autoKills = {};
+                                    let totalAutoKills = 0;
+                                    for (let i = 0; i < rIdx; i++) {
+                                        if (RANKS[i].euRequired > 0) {
+                                            const killsReq = Math.ceil(RANKS[i].euRequired / RANKS[i].euPerKill);
+                                            autoKills[RANKS[i].rank] = killsReq;
+                                            totalAutoKills += killsReq;
+                                        }
+                                    }
+                                    if (Object.keys(autoKills).length > 0) {
+                                        fm.kill_log = autoKills;
+                                        fm.kills = totalAutoKills;
+                                    }
                                 }
                             }
                         } else {
@@ -2845,6 +2860,12 @@ async function renderDetail(p, listItem) {
                 calcState.queue = [];
                 calcState.draftRank = '';
                 calcState.draftQty = '';
+                if (legacyBackfillSkipped) {
+                    calcState.lastNotice = {
+                        text: 'Historical kill records already exist \u2014 left untouched (legacy backfill skipped). Vitals synced.',
+                        kind: 'info'
+                    };
+                }
 
                 // CRITICAL v7.2: Update local page object with confirmed values.
                 // Prevents stale Dataview cache from corrupting overlay display.
