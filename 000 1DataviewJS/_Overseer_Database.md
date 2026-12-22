@@ -764,90 +764,15 @@ function getEffectiveCalcInput(state) {
     };
 }
 
-function ensureCalcUpgradeStyles() {
-    if (typeof document === 'undefined' || document.getElementById('ov-calc-upgrade-styles')) return;
-    const style = document.createElement('style');
-    style.id = 'ov-calc-upgrade-styles';
-    style.textContent = `
-        .ov-calc-queue { margin-bottom: 10px; border: 1px solid #3a2c18; background: rgba(18,12,7,0.85); padding: 8px; }
-        .ov-calc-queue-hdr { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-family: 'Fira Code', monospace; font-size: 0.68em; letter-spacing: 0.08em; color: #c8a978; text-transform: uppercase; margin-bottom: 6px; }
-        .ov-calc-queue-list { display: flex; flex-direction: column; gap: 5px; max-height: 170px; overflow-y: auto; }
-        .ov-calc-queue-item { display: flex; align-items: center; gap: 6px; padding: 5px 7px; background: rgba(255,255,255,0.03); border: 1px solid #2b2012; font-size: 0.78em; color: #e8dfd2; }
-        .ov-calc-q-rank { font-weight: 700; min-width: 44px; }
-        .ov-calc-q-qty { font-family: 'Fira Code', monospace; color: #f5e6d0; }
-        .ov-calc-q-eu { margin-left: auto; font-family: 'Fira Code', monospace; font-size: 0.9em; color: #b8aa96; text-align: right; }
-        .ov-calc-q-mult { font-size: 0.85em; color: #eab308; }
-        .ov-calc-queue-rm { background: transparent; border: 1px solid #593326; color: #f87171; cursor: pointer; font-size: 0.85em; line-height: 1; padding: 3px 7px; min-height: 24px; }
-        .ov-calc-queue-rm:hover { background: rgba(239,68,68,0.18); border-color: #ef4444; }
-        .ov-calc-entry-row { display: flex; gap: 6px; align-items: stretch; flex-wrap: wrap; margin-bottom: 6px; }
-        .ov-calc-entry-row .ov-dd { flex: 1 1 165px; min-width: 0; }
-        .ov-calc-entry-row input[type="number"] { flex: 0 0 76px; min-width: 64px; padding: 6px 8px; box-sizing: border-box; }
-        .ov-calc-add-btn { flex: 0 0 auto; padding: 6px 12px; font-family: 'Fira Code', monospace; font-size: 0.75em; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; background: rgba(217,119,6,0.18); color: #fbbf24; border: 1px solid #925614; cursor: pointer; min-height: 32px; }
-        .ov-calc-add-btn:hover { background: rgba(217,119,6,0.32); border-color: #fbbf24; }
-        .ov-calc-msg { font-size: 0.76em; line-height: 1.35; margin: 4px 0 8px; padding: 5px 8px; border-left: 2px solid #f59e0b; background: rgba(245,158,11,0.1); color: #fcd34d; display: none; }
-        .ov-calc-msg.is-error { border-left-color: #ef4444; background: rgba(239,68,68,0.12); color: #fca5a5; }
-        .ov-calc-msg.is-info { border-left-color: #38bdf8; background: rgba(56,189,248,0.1); color: #bae6fd; }
-        .ov-calc-preview { margin-top: 10px; border: 1px solid #2e2315; background: rgba(14,10,6,0.92); padding: 10px; font-size: 0.78em; color: #ddd2c0; }
-        .ov-calc-preview-hdr { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px; font-family: 'Fira Code', monospace; font-size: 0.82em; letter-spacing: 0.08em; text-transform: uppercase; color: #c8a978; margin-bottom: 8px; border-bottom: 1px solid #2a1e10; padding-bottom: 5px; }
-        .ov-calc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-        .ov-calc-stat { background: rgba(255,255,255,0.025); border: 1px solid #241a0f; padding: 6px 8px; min-width: 0; }
-        .ov-calc-stat-lbl { font-family: 'Fira Code', monospace; font-size: 0.76em; color: #9c8c76; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 2px; }
-        .ov-calc-stat-val { font-weight: 700; color: #f3eadc; word-break: break-word; }
-        .ov-calc-stat-sub { font-size: 0.82em; color: #a7967d; margin-top: 2px; line-height: 1.25; }
-        .ov-calc-sep { height: 1px; background: #261b0e; margin: 8px 0; }
-        .ov-calc-alert { margin-top: 8px; padding: 8px 9px; border-left: 3px solid #f59e0b; background: rgba(245,158,11,0.1); font-size: 0.92em; line-height: 1.4; color: #fde68a; }
-        .ov-calc-alert.is-danger { border-left-color: #ef4444; background: rgba(239,68,68,0.13); color: #fecaca; }
-        .ov-calc-alert.is-info { border-left-color: #38bdf8; background: rgba(56,189,248,0.09); color: #bae6fd; }
-        .ov-calc-alert-title { font-family: 'Fira Code', monospace; font-size: 0.88em; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 3px; }
-        .ov-calc-alert-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 10px; margin-top: 4px; font-family: 'Fira Code', monospace; font-size: 0.86em; }
-        .ov-calc-settings { margin-top: 10px; padding-top: 8px; border-top: 1px solid #2b2012; display: flex; flex-direction: column; gap: 6px; }
-        .ov-calc-toggle-row { display: flex; align-items: flex-start; gap: 8px; font-size: 0.77em; color: #cbbca5; cursor: pointer; line-height: 1.3; }
-        .ov-calc-toggle-row input[type="checkbox"] { margin: 2px 0 0; accent-color: #d97706; flex: 0 0 auto; width: 15px; height: 15px; }
-        .ov-calc-toggle-hint { display: block; font-size: 0.88em; color: #8c7d69; margin-top: 1px; }
-        .ov-calc-modal-backdrop { position: fixed; inset: 0; z-index: 10010; background: rgba(0,0,0,0.78); display: flex; align-items: center; justify-content: center; padding: 12px; box-sizing: border-box; }
-        .ov-calc-modal { width: min(460px, 94vw); max-height: 86vh; overflow-y: auto; background: #120d08; border: 1px solid #5c3d1e; box-shadow: 0 18px 48px rgba(0,0,0,0.85); color: #ede4d5; padding: 14px; box-sizing: border-box; font-size: 0.86em; line-height: 1.45; }
-        .ov-calc-modal-title { font-family: 'Fira Code', monospace; font-size: 0.88em; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #fbbf24; margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid #332414; }
-        .ov-calc-modal-kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 8px 0; }
-        .ov-calc-modal-cell { background: rgba(255,255,255,0.03); border: 1px solid #2b2012; padding: 6px 8px; }
-        .ov-calc-modal-cell span { display: block; font-family: 'Fira Code', monospace; font-size: 0.72em; color: #9c8c76; text-transform: uppercase; }
-        .ov-calc-modal-cell strong { font-size: 0.96em; color: #f8efe0; }
-        .ov-calc-modal-warn { margin: 8px 0; padding: 7px 9px; border-left: 3px solid #ef4444; background: rgba(239,68,68,0.12); color: #fecaca; font-size: 0.9em; }
-        .ov-calc-modal-note { margin: 8px 0; padding: 7px 9px; border-left: 3px solid #38bdf8; background: rgba(56,189,248,0.1); color: #bae6fd; font-size: 0.88em; }
-        .ov-calc-modal-check { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0 4px; padding: 8px; background: rgba(255,255,255,0.03); border: 1px solid #332414; cursor: pointer; }
-        .ov-calc-modal-check input { margin-top: 2px; accent-color: #d97706; width: 16px; height: 16px; flex: 0 0 auto; }
-        .ov-calc-modal-actions { display: flex; flex-direction: column; gap: 7px; margin-top: 12px; }
-        .ov-calc-mbtn { width: 100%; text-align: left; padding: 9px 11px; border: 1px solid #44311c; background: #1d150c; color: #f3eadc; cursor: pointer; font-size: 0.9em; line-height: 1.3; min-height: 40px; }
-        .ov-calc-mbtn strong { display: block; font-family: 'Fira Code', monospace; font-size: 0.86em; letter-spacing: 0.04em; text-transform: uppercase; }
-        .ov-calc-mbtn small { display: block; opacity: 0.86; font-size: 0.84em; margin-top: 2px; }
-        .ov-calc-mbtn.is-danger { border-color: #7f1d1d; background: rgba(153,27,27,0.22); color: #fecaca; }
-        .ov-calc-mbtn.is-danger:hover { border-color: #ef4444; background: rgba(185,28,28,0.34); }
-        .ov-calc-mbtn.is-warn { border-color: #854d0e; background: rgba(161,98,7,0.22); color: #fde68a; }
-        .ov-calc-mbtn.is-warn:hover { border-color: #eab308; background: rgba(161,98,7,0.35); }
-        .ov-calc-mbtn.is-safe { border-color: #0e7490; background: rgba(14,116,144,0.22); color: #cffafe; }
-        .ov-calc-mbtn.is-safe:hover { border-color: #22d3ee; background: rgba(14,116,144,0.35); }
-        .ov-calc-mbtn.is-primary { border-color: #d97706; background: rgba(217,119,6,0.28); color: #fef3c7; text-align: center; }
-        .ov-calc-mbtn.is-primary:hover { background: rgba(217,119,6,0.42); }
-        .ov-calc-mbtn.is-cancel { border-color: #3f362c; background: transparent; color: #b8aa96; text-align: center; min-height: 36px; padding: 7px 10px; }
-        .ov-calc-mbtn.is-cancel:hover { border-color: #7c6b57; color: #f3eadc; }
-        @media (max-width: 420px) {
-            .ov-calc-grid, .ov-calc-alert-grid, .ov-calc-modal-kv { grid-template-columns: 1fr; }
-            .ov-calc-entry-row input[type="number"] { flex: 1 1 80px; }
-            .ov-calc-add-btn { flex: 1 1 80px; }
-        }
-    `;
-    document.head.appendChild(style);
-}
-
-function showCalcConfirmModal({ title, bodyHTML, accentColor, checkbox, actions }) {
+function showCalcConfirmModal({ title, bodyHTML, accentColor, variant, checkbox, actions }) {
     return new Promise((resolve) => {
-        ensureCalcUpgradeStyles();
         const backdrop = document.createElement('div');
         backdrop.className = 'ov-calc-modal-backdrop';
         backdrop.setAttribute('role', 'dialog');
         backdrop.setAttribute('aria-modal', 'true');
 
         const modal = document.createElement('div');
-        modal.className = 'ov-calc-modal';
+        modal.className = 'ov-calc-modal' + (variant === 'danger' ? ' is-danger' : variant === 'warn' ? ' is-warn' : '');
         if (accentColor) modal.style.borderColor = accentColor;
 
         const titleEl = document.createElement('div');
@@ -2192,7 +2117,6 @@ async function renderDetail(p, listItem) {
 
 
     // ── UPGRADED ESSENCE CALCULATOR (QUEUE, LIVE PREVIEW, LIMITS, POPUPS) ──
-    ensureCalcUpgradeStyles();
     const calcState = getCalcState(filePath);
     const calcQueueEl = detailContent.querySelector(`#calc-queue-${cleanId}`);
     const calcCountInp = detailContent.querySelector(`#calc-count-${cleanId}`);
@@ -2601,7 +2525,7 @@ async function renderDetail(p, listItem) {
                                 : `First kill alone exceeds daily capacity \u2014 0 kills would be accepted.`;
                             const limitRes = await showCalcConfirmModal({
                                 title: '\u26a0 Daily Absorption Limit Exceeded',
-                                accentColor: '#ef4444',
+                                variant: 'danger',
                                 bodyHTML: `
                                     <div class="ov-calc-modal-kv">
                                         <div class="ov-calc-modal-cell"><span>Allowed Daily Cap</span><strong>${fmtExactEU(preEval.capacity.euCap)} EU (${preEval.capacity.killsCap} equiv. kills)</strong></div>
@@ -2609,7 +2533,7 @@ async function renderDetail(p, listItem) {
                                         <div class="ov-calc-modal-cell"><span>Excess Essence</span><strong>${fmtExactEU(preEval.excessEU)} EU</strong></div>
                                         <div class="ov-calc-modal-cell"><span>Excess Equiv. Kills</span><strong>${fmtEquivKills(preEval.excessEquivKills)}</strong></div>
                                     </div>
-                                    <div style="font-size:0.86em;color:#cbbca5;margin:6px 0;">
+                                    <div class="ov-calc-modal-kills-summary">
                                         <strong>Submitted kills:</strong> ${formatKillLogInline(preEval.submittedKills.log)}
                                     </div>
                                     <div class="ov-calc-modal-warn">
@@ -2683,12 +2607,12 @@ async function renderDetail(p, listItem) {
                                 const note = preserve
                                     ? 'All submitted kills from this accepted batch will be recorded.'
                                     : `Only kills used to cross threshold (incl. crossing kill): ${targetLog.total.toLocaleString()} of ${postDailyEval.effectiveKills.total.toLocaleString()}.`;
-                                return `<strong>Kills to record (${targetLog.total.toLocaleString()}):</strong> ${formatKillLogInline(targetLog.log)}<br><span style="color:#a7967d;font-size:0.86em;">${escCalcHtml(note)}</span>`;
+                                return `<strong>Kills to record (${targetLog.total.toLocaleString()}):</strong> ${formatKillLogInline(targetLog.log)}<br><span class="ov-calc-modal-kills-note">${escCalcHtml(note)}</span>`;
                             };
 
                             const advRes = await showCalcConfirmModal({
                                 title: 'Confirm Rank Advancement',
-                                accentColor: '#f59e0b',
+                                variant: 'warn',
                                 bodyHTML: `
                                     <div class="ov-calc-modal-kv">
                                         <div class="ov-calc-modal-cell"><span>Current Rank</span><strong>${escCalcHtml(postDailyEval.startRankData.rank)}</strong></div>
@@ -2699,7 +2623,7 @@ async function renderDetail(p, listItem) {
                                     </div>
                                     ${skippedNote}
                                     ${dailyNote}
-                                    <div id="ov-calc-adv-kills" style="font-size:0.86em;color:#e5dccd;margin-top:8px;padding:7px 8px;background:rgba(255,255,255,0.03);border:1px solid #2b2012;">
+                                    <div id="ov-calc-adv-kills">
                                         ${renderKillsRecordedHtml(true)}
                                     </div>
                                 `,

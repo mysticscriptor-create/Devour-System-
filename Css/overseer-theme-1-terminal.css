@@ -5,8 +5,9 @@
 
 @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap');
 
-/* ── ROOT ─────────────────────────────────────────────────────── */
-.ov-root {
+/* ── ROOT & PORTAL VARIABLES ──────────────────────────────────── */
+.ov-root,
+.ov-calc-modal-backdrop {
     --bg-base:        #020905;
     --bg-panel:       #040d08;
     --bg-lift:        #071410;
@@ -22,10 +23,15 @@
     --accent-blood:   #ff2244;
     --accent-void:    #00cc55;
     --accent-ember:   #00ffaa;
+    --accent-warn:    #ffb000;
+    --accent-info:    #00e5ff;
 
     --font-ui:    'Share Tech Mono', 'Courier New', monospace;
     --font-body:  'Share Tech Mono', monospace;
     --font-rune:  'Share Tech Mono', monospace;
+}
+
+.ov-root {
 
     background: #020905;
     border: 1px solid #0d3320;
@@ -757,3 +763,401 @@
 /* Vital title cursor */
 .ov-detail-overlay .ov-vbar-title::after,
 .ov-root .ov-vbar-title::after { content: ' ▾ [EXPAND]'; font-size: 0.6em; }
+
+/* ════════════════════════════════════════════════════════════════
+   ESSENCE CALCULATOR — NEON TERMINAL THEME
+   Matches green phosphor terminal identity, crisp amber (#ffb000)
+   for warnings, cyan (#00e5ff) for info, blood red (#ff2244) danger.
+   ════════════════════════════════════════════════════════════════ */
+
+/* Pending queue */
+.ov-calc-queue {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-arcane);
+    border-radius: 0;
+}
+.ov-calc-queue-hdr {
+    font-family: var(--font-ui);
+    font-size: 0.68em;
+    letter-spacing: 0.1em;
+    color: var(--text-dim);
+    text-transform: uppercase;
+}
+.ov-calc-queue-item {
+    background: var(--bg-base);
+    border: 1px solid var(--border-arcane);
+    border-radius: 0;
+    font-family: var(--font-body);
+    font-size: 0.78em;
+    color: var(--text-main);
+}
+.ov-calc-q-rank {
+    font-weight: 700;
+}
+.ov-calc-q-qty {
+    color: var(--text-main);
+}
+.ov-calc-q-eu {
+    color: var(--text-dim);
+    font-size: 0.92em;
+}
+.ov-calc-q-mult {
+    color: var(--accent-warn);
+    font-size: 0.88em;
+}
+.ov-calc-queue-rm {
+    background: transparent;
+    border: 1px solid rgba(255, 34, 68, 0.45);
+    border-radius: 0;
+    color: var(--accent-blood);
+    font-family: var(--font-ui);
+    font-size: 0.85em;
+}
+.ov-calc-queue-rm:hover,
+.ov-calc-queue-rm:active {
+    background: rgba(255, 34, 68, 0.14);
+    border-color: var(--accent-blood);
+    box-shadow: 0 0 8px rgba(255, 34, 68, 0.28);
+}
+.ov-calc-queue-rm:focus-visible {
+    outline: 1px solid var(--accent-blood);
+    outline-offset: 1px;
+}
+
+/* Entry input & secondary Add button */
+.ov-calc-entry-row input[type="number"] {
+    background: var(--bg-base);
+    border: 1px solid var(--border-arcane);
+    border-radius: 0;
+    color: var(--accent-cyan);
+    font-family: var(--font-body);
+    font-size: 0.8em;
+    -webkit-appearance: none;
+    appearance: none;
+}
+.ov-calc-entry-row input[type="number"]::placeholder {
+    color: var(--text-ghost);
+    letter-spacing: 0.05em;
+}
+.ov-calc-entry-row input[type="number"]:focus,
+.ov-calc-entry-row input[type="number"]:focus-visible {
+    border-color: var(--accent-cyan);
+    outline: none;
+    box-shadow: 0 0 8px rgba(0, 255, 136, 0.25);
+}
+.ov-calc-add-btn {
+    background: var(--bg-lift);
+    border: 1px solid var(--border-glow);
+    border-radius: 0;
+    color: var(--text-main);
+    font-family: var(--font-ui);
+    font-size: 0.76em;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+.ov-calc-add-btn:hover,
+.ov-calc-add-btn:active {
+    background: rgba(0, 255, 136, 0.1);
+    border-color: var(--accent-cyan);
+    color: var(--accent-cyan);
+    box-shadow: 0 0 10px rgba(0, 255, 136, 0.22);
+}
+.ov-calc-add-btn:focus-visible {
+    outline: 1px solid var(--accent-cyan);
+    outline-offset: 1px;
+}
+.ov-calc-add-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    box-shadow: none;
+}
+
+/* Validation & status messages */
+.ov-calc-msg {
+    font-family: var(--font-body);
+    font-size: 0.76em;
+    border-left: 2px solid var(--accent-warn);
+    background: rgba(255, 176, 0, 0.08);
+    color: #ffd36e;
+    border-radius: 0;
+}
+.ov-calc-msg.is-error {
+    border-left-color: var(--accent-blood);
+    background: rgba(255, 34, 68, 0.1);
+    color: #ff8a9c;
+}
+.ov-calc-msg.is-info {
+    border-left-color: var(--accent-info);
+    background: rgba(0, 229, 255, 0.08);
+    color: #8cf2ff;
+}
+
+/* Live progression preview */
+.ov-calc-preview {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-arcane);
+    border-radius: 0;
+    font-family: var(--font-body);
+    font-size: 0.78em;
+    color: var(--text-main);
+}
+.ov-calc-preview-hdr {
+    font-family: var(--font-ui);
+    font-size: 0.84em;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--accent-cyan);
+    border-bottom: 1px solid var(--border-arcane);
+    text-shadow: 0 0 8px rgba(0, 255, 136, 0.25);
+}
+.ov-calc-stat {
+    background: var(--bg-base);
+    border: 1px solid var(--border-arcane);
+    border-radius: 0;
+}
+.ov-calc-stat-lbl {
+    font-family: var(--font-ui);
+    font-size: 0.76em;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+}
+.ov-calc-stat-val {
+    color: var(--text-main);
+    font-weight: 700;
+}
+.ov-calc-stat-sub {
+    color: var(--text-dim);
+    font-size: 0.84em;
+}
+.ov-calc-sep {
+    background: var(--border-arcane);
+}
+
+/* Alerts & warnings */
+.ov-calc-alert {
+    border-left: 3px solid var(--accent-warn);
+    background: rgba(255, 176, 0, 0.08);
+    color: #ffd36e;
+    font-size: 0.92em;
+    border-radius: 0;
+}
+.ov-calc-alert.is-danger {
+    border-left-color: var(--accent-blood);
+    background: rgba(255, 34, 68, 0.1);
+    color: #ff9aab;
+}
+.ov-calc-alert.is-info {
+    border-left-color: var(--accent-info);
+    background: rgba(0, 229, 255, 0.07);
+    color: #9bf3ff;
+}
+.ov-calc-alert-title {
+    font-family: var(--font-ui);
+    font-size: 0.88em;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+.ov-calc-alert-grid {
+    font-family: var(--font-body);
+    font-size: 0.88em;
+}
+
+/* Settings toggles */
+.ov-calc-settings {
+    border-top: 1px solid var(--border-arcane);
+}
+.ov-calc-toggle-row {
+    font-family: var(--font-body);
+    font-size: 0.77em;
+    color: var(--text-main);
+}
+.ov-calc-toggle-row input[type="checkbox"] {
+    accent-color: var(--accent-cyan);
+}
+.ov-calc-toggle-hint {
+    font-size: 0.88em;
+    color: var(--text-dim);
+}
+
+/* Confirmation dialogs (independent of .ov-root) */
+.ov-calc-modal-backdrop {
+    background: rgba(1, 6, 3, 0.84);
+    font-family: var(--font-body);
+    color: var(--text-main);
+}
+.ov-calc-modal {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-glow);
+    border-top: 2px solid var(--accent-cyan);
+    border-radius: 0;
+    box-shadow: 0 0 24px rgba(0, 255, 136, 0.14), 0 18px 48px rgba(0, 0, 0, 0.9);
+    font-family: var(--font-body);
+    font-size: 0.86em;
+    color: var(--text-main);
+}
+.ov-calc-modal.is-danger {
+    border-color: rgba(255, 34, 68, 0.65);
+    border-top-color: var(--accent-blood);
+    box-shadow: 0 0 24px rgba(255, 34, 68, 0.18), 0 18px 48px rgba(0, 0, 0, 0.9);
+}
+.ov-calc-modal.is-warn {
+    border-color: rgba(255, 176, 0, 0.65);
+    border-top-color: var(--accent-warn);
+    box-shadow: 0 0 24px rgba(255, 176, 0, 0.16), 0 18px 48px rgba(0, 0, 0, 0.9);
+}
+.ov-calc-modal-title {
+    font-family: var(--font-ui);
+    font-size: 0.9em;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--accent-cyan);
+    border-bottom: 1px solid var(--border-arcane);
+    text-shadow: 0 0 10px rgba(0, 255, 136, 0.3);
+}
+.ov-calc-modal.is-danger .ov-calc-modal-title {
+    color: var(--accent-blood);
+    text-shadow: 0 0 10px rgba(255, 34, 68, 0.35);
+}
+.ov-calc-modal.is-warn .ov-calc-modal-title {
+    color: var(--accent-warn);
+    text-shadow: 0 0 10px rgba(255, 176, 0, 0.32);
+}
+.ov-calc-modal-cell {
+    background: var(--bg-base);
+    border: 1px solid var(--border-arcane);
+    border-radius: 0;
+}
+.ov-calc-modal-cell span {
+    font-family: var(--font-ui);
+    font-size: 0.72em;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+}
+.ov-calc-modal-cell strong {
+    font-size: 0.96em;
+    color: var(--text-main);
+}
+.ov-calc-modal-kills-summary {
+    font-size: 0.86em;
+    color: var(--text-main);
+}
+.ov-calc-modal-kills-note {
+    font-size: 0.86em;
+    color: var(--text-dim);
+}
+#ov-calc-adv-kills {
+    font-size: 0.86em;
+    color: var(--text-main);
+    background: var(--bg-base);
+    border: 1px solid var(--border-arcane);
+    border-radius: 0;
+}
+.ov-calc-modal-warn {
+    border-left: 3px solid var(--accent-blood);
+    background: rgba(255, 34, 68, 0.1);
+    color: #ff9aab;
+    font-size: 0.9em;
+    border-radius: 0;
+}
+.ov-calc-modal-note {
+    border-left: 3px solid var(--accent-info);
+    background: rgba(0, 229, 255, 0.08);
+    color: #9bf3ff;
+    font-size: 0.88em;
+    border-radius: 0;
+}
+.ov-calc-modal-check {
+    background: var(--bg-base);
+    border: 1px solid var(--border-arcane);
+    border-radius: 0;
+    color: var(--text-main);
+}
+.ov-calc-modal-check input[type="checkbox"] {
+    accent-color: var(--accent-cyan);
+}
+.ov-calc-mbtn {
+    border: 1px solid var(--border-glow);
+    border-radius: 0;
+    background: var(--bg-lift);
+    color: var(--text-main);
+    font-family: var(--font-body);
+    font-size: 0.9em;
+}
+.ov-calc-mbtn strong {
+    font-family: var(--font-ui);
+    font-size: 0.86em;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+.ov-calc-mbtn small {
+    opacity: 0.88;
+    font-size: 0.84em;
+}
+.ov-calc-mbtn:focus-visible {
+    outline: 1px solid var(--accent-cyan);
+    outline-offset: 1px;
+}
+.ov-calc-mbtn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+.ov-calc-mbtn.is-danger {
+    border-color: rgba(255, 34, 68, 0.55);
+    background: rgba(255, 34, 68, 0.1);
+    color: #ff9aab;
+}
+.ov-calc-mbtn.is-danger:hover,
+.ov-calc-mbtn.is-danger:active {
+    border-color: var(--accent-blood);
+    background: rgba(255, 34, 68, 0.2);
+    box-shadow: 0 0 10px rgba(255, 34, 68, 0.25);
+}
+.ov-calc-mbtn.is-warn {
+    border-color: rgba(255, 176, 0, 0.55);
+    background: rgba(255, 176, 0, 0.1);
+    color: #ffd36e;
+}
+.ov-calc-mbtn.is-warn:hover,
+.ov-calc-mbtn.is-warn:active {
+    border-color: var(--accent-warn);
+    background: rgba(255, 176, 0, 0.2);
+    box-shadow: 0 0 10px rgba(255, 176, 0, 0.22);
+}
+.ov-calc-mbtn.is-safe {
+    border-color: rgba(0, 229, 255, 0.5);
+    background: rgba(0, 229, 255, 0.08);
+    color: #9bf3ff;
+}
+.ov-calc-mbtn.is-safe:hover,
+.ov-calc-mbtn.is-safe:active {
+    border-color: var(--accent-info);
+    background: rgba(0, 229, 255, 0.18);
+    box-shadow: 0 0 10px rgba(0, 229, 255, 0.22);
+}
+.ov-calc-mbtn.is-primary {
+    border-color: var(--accent-cyan);
+    background: rgba(0, 255, 136, 0.14);
+    color: var(--accent-cyan);
+    text-shadow: 0 0 6px rgba(0, 255, 136, 0.3);
+}
+.ov-calc-mbtn.is-primary:hover,
+.ov-calc-mbtn.is-primary:active {
+    background: rgba(0, 255, 136, 0.24);
+    box-shadow: 0 0 14px rgba(0, 255, 136, 0.28);
+}
+.ov-calc-mbtn.is-cancel {
+    border-color: var(--border-arcane);
+    background: transparent;
+    color: var(--text-dim);
+}
+.ov-calc-mbtn.is-cancel:hover,
+.ov-calc-mbtn.is-cancel:active {
+    border-color: var(--border-glow);
+    color: var(--text-main);
+    background: rgba(0, 255, 136, 0.04);
+}
