@@ -143,15 +143,15 @@ const RANKS = [
 ];
 
 const POTENTIALS = [
-    { name: "F-Core", maxRankTier: "D", maxIdx: 15, mult: 1.0 },
-    { name: "E-Core", maxRankTier: "C", maxIdx: 20, mult: 1.5 },
-    { name: "D-Core", maxRankTier: "B", maxIdx: 25, mult: 2.0 },
-    { name: "C-Core", maxRankTier: "A", maxIdx: 30, mult: 2.5 },
-    { name: "B-Core", maxRankTier: "S", maxIdx: 35, mult: 3.0 },
-    { name: "A-Core", maxRankTier: "SS", maxIdx: 40, mult: 3.75 },
-    { name: "S-Core", maxRankTier: "SSS", maxIdx: 44, mult: 4.5 },
-    { name: "SS-Core", maxRankTier: "SSS", maxIdx: 44, mult: 5.5 },
-    { name: "SSS-Core", maxRankTier: "SSS+++", maxIdx: 44, mult: 6.5 }
+    { name: "F-Core",   maxRankTier: "D+++",   maxIdx: 17, mult: 1.0  },
+    { name: "E-Core",   maxRankTier: "C+++",   maxIdx: 22, mult: 1.5  },
+    { name: "D-Core",   maxRankTier: "B+++",   maxIdx: 27, mult: 2.0  },
+    { name: "C-Core",   maxRankTier: "A+++",   maxIdx: 32, mult: 2.5  },
+    { name: "B-Core",   maxRankTier: "S+++",   maxIdx: 37, mult: 3.0  },
+    { name: "A-Core",   maxRankTier: "SS+++",  maxIdx: 42, mult: 3.75 },
+    { name: "S-Core",   maxRankTier: "SSS+++", maxIdx: 46, mult: 4.5  },
+    { name: "SS-Core",  maxRankTier: "SSS+++", maxIdx: 46, mult: 5.5  },
+    { name: "SSS-Core", maxRankTier: "SSS+++", maxIdx: 46, mult: 6.5  }
 ];
 
 const MAX_DAILY_LIMITS = {
@@ -283,6 +283,641 @@ function fmtNum(n) {
     if (n>=1e6)  return (n/1e6).toFixed(2)+'M';
     if (n>=1e3)  return (n/1e3).toFixed(1)+'K';
     return String(Math.round(n*10)/10);
+}
+
+// ─────────────────────────────────────────────────────────────
+// ESSENCE CALCULATOR — SHARED LOGIC, PREFS & POPUP HELPERS
+// ─────────────────────────────────────────────────────────────
+const CALC_RUNS_PER_WEEK = 3;
+const CALC_EPS = 1e-6;
+
+function cleanEU(n) {
+    return Math.round((Number(n) || 0) * 10000) / 10000;
+}
+
+function fmtExactEU(n) {
+    const v = cleanEU(n);
+    if (Number.isInteger(v)) return v.toLocaleString();
+    return v.toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
+
+function fmtEquivKills(n) {
+    const v = Math.max(0, Number(n) || 0);
+    if (Math.abs(v - Math.round(v)) < 0.005) return Math.round(v).toLocaleString();
+    return v.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+}
+
+function escCalcHtml(str) {
+    return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function getGapMultiplier(targetIdx, currentRankIdx) {
+    const diff = targetIdx - currentRankIdx;
+    if (diff <= -2) return 0.1;
+    if (diff === -1) return 0.3;
+    if (diff === 0)  return 1.0;
+    if (diff === 1)  return 4.0;
+    return 10.0;
+}
+
+function getNextFullRankIdx(rIdx) {
+    let idx = rIdx + 1;
+    while (idx < RANKS.length && RANKS[idx].rank.endsWith('\u2212')) idx++;
+    return idx < RANKS.length ? idx : -1;
+}
+
+function getSkippedPseudoRanks(fromIdx, toIdx) {
+    const skipped = [];
+    for (let i = fromIdx + 1; i < toIdx; i++) {
+        if (RANKS[i] && RANKS[i].rank.endsWith('\u2212')) skipped.push(RANKS[i].rank);
+    }
+    return skipped;
+}
+
+function resolveCorePotential(rawPotential) {
+    const s = (rawPotential == null ? '' : String(rawPotential)).trim();
+    if (!s || s === '\u2014' || s === '-') {
+        return { potential: null, isKnown: false, raw: s };
+    }
+    const found = POTENTIALS.find(pot => pot.name.toLowerCase() === s.toLowerCase()) || null;
+    return { potential: found, isKnown: Boolean(found), raw: s };
+}
+
+function getDailyCapacity(rankObj, potentialObj) {
+    const safeRank = rankObj || RANKS[0];
+    const baseLimit = MAX_DAILY_LIMITS[safeRank.tier] || 4;
+    const mult = potentialObj ? potentialObj.mult : 1.0;
+    const killsCap = Math.max(1, Math.floor(baseLimit * mult));
+    const sameRankYield = safeRank.euPerKill || 1;
+    const euCap = cleanEU(killsCap * sameRankYield);
+    return { baseLimit, mult, killsCap, sameRankYield, euCap };
+}
+
+function parseStrictPositiveInt(raw) {
+    const s = (raw == null ? '' : String(raw)).trim();
+    if (!s) return { ok: false, empty: true, invalid: false, value: 0 };
+    if (!/^\d+$/.test(s)) return { ok: false, empty: false, invalid: true, value: 0 };
+    const n = Number(s);
+    if (!Number.isSafeInteger(n) || n <= 0) return { ok: false, empty: false, invalid: true, value: 0 };
+    return { ok: true, empty: false, invalid: false, value: n };
+}
+
+function aggregateKillCounts(entries) {
+    const log = {};
+    let total = 0;
+    for (const e of (entries || [])) {
+        if (!e || !e.rank || !e.count || e.count <= 0) continue;
+        log[e.rank] = (log[e.rank] || 0) + e.count;
+        total += e.count;
+    }
+    return { total, log };
+}
+
+function formatKillLogInline(log) {
+    const entries = Object.entries(log || {}).filter(([, c]) => c > 0);
+    if (!entries.length) return 'None';
+    return entries.map(([r, c]) => `${c.toLocaleString()} \u00d7 ${escCalcHtml(r)}`).join(', ');
+}
+
+function trimEntriesToDailyCap(entries, startIdx, euCap) {
+    const accepted = [];
+    const removed = [];
+    let acceptedEU = 0;
+    let stopped = false;
+
+    for (const entry of (entries || [])) {
+        if (!entry || !entry.count || entry.count <= 0) continue;
+        const normRank = normalizeRank(entry.rank);
+        const tIdx = RANKS.findIndex(r => r.rank === normRank);
+        if (tIdx < 0) continue;
+        const canonRank = RANKS[tIdx].rank;
+
+        if (stopped) {
+            removed.push({ rank: canonRank, count: entry.count });
+            continue;
+        }
+
+        const euEach = cleanEU(RANKS[tIdx].euPerKill * getGapMultiplier(tIdx, startIdx));
+        if (euEach <= 0) {
+            accepted.push({ rank: canonRank, count: entry.count });
+            continue;
+        }
+
+        const remainingCap = Math.max(0, euCap - acceptedEU);
+        const fit = Math.floor((remainingCap + CALC_EPS) / euEach);
+        if (fit >= entry.count) {
+            accepted.push({ rank: canonRank, count: entry.count });
+            acceptedEU = cleanEU(acceptedEU + entry.count * euEach);
+        } else {
+            if (fit > 0) {
+                accepted.push({ rank: canonRank, count: fit });
+                acceptedEU = cleanEU(acceptedEU + fit * euEach);
+            }
+            removed.push({ rank: canonRank, count: entry.count - fit });
+            stopped = true;
+        }
+    }
+
+    return {
+        acceptedEntries: accepted,
+        removedEntries: removed,
+        acceptedEU,
+        acceptedKills: aggregateKillCounts(accepted),
+        removedKills: aggregateKillCounts(removed)
+    };
+}
+
+function countKillsUsedForBreakthrough(entries, startIdx, currentEU, euRequired) {
+    const used = [];
+    const discarded = [];
+    let runningEU = cleanEU(currentEU);
+    let crossed = runningEU + CALC_EPS >= euRequired;
+
+    for (const entry of (entries || [])) {
+        if (!entry || !entry.count || entry.count <= 0) continue;
+        const normRank = normalizeRank(entry.rank);
+        const tIdx = RANKS.findIndex(r => r.rank === normRank);
+        if (tIdx < 0) continue;
+        const canonRank = RANKS[tIdx].rank;
+
+        if (crossed) {
+            discarded.push({ rank: canonRank, count: entry.count });
+            continue;
+        }
+
+        const euEach = cleanEU(RANKS[tIdx].euPerKill * getGapMultiplier(tIdx, startIdx));
+        const needed = Math.max(0, euRequired - runningEU);
+        const killsToCross = euEach > 0 ? Math.ceil((needed - CALC_EPS) / euEach) : entry.count;
+
+        if (killsToCross >= entry.count) {
+            used.push({ rank: canonRank, count: entry.count });
+            runningEU = cleanEU(runningEU + entry.count * euEach);
+            if (runningEU + CALC_EPS >= euRequired) crossed = true;
+        } else {
+            const take = Math.max(1, killsToCross);
+            used.push({ rank: canonRank, count: take });
+            runningEU = cleanEU(runningEU + take * euEach);
+            if (entry.count - take > 0) {
+                discarded.push({ rank: canonRank, count: entry.count - take });
+            }
+            crossed = true;
+        }
+    }
+
+    return {
+        usedEntries: used,
+        discardedEntries: discarded,
+        usedKills: aggregateKillCounts(used),
+        discardedKills: aggregateKillCounts(discarded)
+    };
+}
+
+function evaluateEssenceBatch(params) {
+    const {
+        rank,
+        currentEU = 0,
+        breakthroughTarget = 0,
+        corePotential = '',
+        entries = [],
+        dailyPolicy = 'preview'
+    } = params || {};
+
+    const startRankData = getRankData(rank);
+    const startIdx = Math.max(0, RANKS.indexOf(startRankData));
+    const potInfo = resolveCorePotential(corePotential);
+    const capacity = getDailyCapacity(startRankData, potInfo.potential);
+    const baseCurrentEU = cleanEU(currentEU);
+    const targetEU = cleanEU(breakthroughTarget || startRankData.euRequired || 0);
+
+    const isAtMaxRank = startIdx >= RANKS.length - 1;
+    const nextFullIdx = getNextFullRankIdx(startIdx);
+    const nextFullRank = nextFullIdx >= 0 ? RANKS[nextFullIdx] : null;
+    const skippedPseudoRanks = nextFullIdx >= 0 ? getSkippedPseudoRanks(startIdx, nextFullIdx) : [];
+
+    const isAtCeiling = potInfo.isKnown && startIdx === potInfo.potential.maxIdx;
+    const isAboveCeiling = potInfo.isKnown && startIdx > potInfo.potential.maxIdx;
+    const nextExceedsCeiling = potInfo.isKnown && nextFullIdx >= 0 && nextFullIdx > potInfo.potential.maxIdx;
+    const canAdvance = !isAtMaxRank && nextFullIdx >= 0 && targetEU > 0 && !isAtCeiling && !isAboveCeiling && !nextExceedsCeiling;
+
+    const validEntries = [];
+    let submittedEU = 0;
+    let queueOnlyEU = 0;
+    let draftOnlyEU = 0;
+
+    for (const rawEntry of entries) {
+        if (!rawEntry) continue;
+        const count = Number(rawEntry.count);
+        if (!Number.isSafeInteger(count) || count <= 0) continue;
+        const normRank = normalizeRank(rawEntry.rank);
+        const tIdx = RANKS.findIndex(r => r.rank === normRank);
+        if (tIdx < 0) continue;
+        const targetData = RANKS[tIdx];
+        const mult = getGapMultiplier(tIdx, startIdx);
+        const euEach = cleanEU(targetData.euPerKill * mult);
+        const entryEU = cleanEU(euEach * count);
+
+        validEntries.push({
+            id: rawEntry.id,
+            rank: targetData.rank,
+            count,
+            source: rawEntry.source || 'queue',
+            tIdx,
+            diff: tIdx - startIdx,
+            mult,
+            euEach,
+            entryEU
+        });
+        submittedEU = cleanEU(submittedEU + entryEU);
+        if (rawEntry.source === 'draft') draftOnlyEU = cleanEU(draftOnlyEU + entryEU);
+        else queueOnlyEU = cleanEU(queueOnlyEU + entryEU);
+    }
+
+    const submittedKills = aggregateKillCounts(validEntries);
+    const submittedEquivKills = capacity.sameRankYield > 0 ? submittedEU / capacity.sameRankYield : 0;
+    const exceedsDailyLimit = submittedEU > capacity.euCap + CALC_EPS;
+    const excessEU = exceedsDailyLimit ? cleanEU(submittedEU - capacity.euCap) : 0;
+    const excessEquivKills = exceedsDailyLimit && capacity.sameRankYield > 0 ? excessEU / capacity.sameRankYield : 0;
+
+    let creditedEU = submittedEU;
+    let discardedDailyEU = 0;
+    let effectiveEntries = validEntries;
+    let removedDailyEntries = [];
+    let removedDailyKills = { total: 0, log: {} };
+    let trimPreview = null;
+
+    if (dailyPolicy === 'trim' || dailyPolicy === 'preview') {
+        trimPreview = trimEntriesToDailyCap(validEntries, startIdx, capacity.euCap);
+    }
+
+    if (dailyPolicy === 'trim') {
+        creditedEU = trimPreview.acceptedEU;
+        effectiveEntries = trimPreview.acceptedEntries;
+        removedDailyEntries = trimPreview.removedEntries;
+        removedDailyKills = trimPreview.removedKills;
+    } else if (dailyPolicy === 'respect') {
+        creditedEU = exceedsDailyLimit ? capacity.euCap : submittedEU;
+        discardedDailyEU = exceedsDailyLimit ? cleanEU(submittedEU - capacity.euCap) : 0;
+        effectiveEntries = validEntries;
+    } else {
+        // 'ignore' or 'preview'
+        creditedEU = submittedEU;
+        effectiveEntries = validEntries;
+    }
+
+    const effectiveKills = aggregateKillCounts(effectiveEntries);
+    const totalAfterEU = cleanEU(baseCurrentEU + creditedEU);
+    const remainingBeforeEU = targetEU > 0 ? Math.max(0, cleanEU(targetEU - baseCurrentEU)) : 0;
+    const projectedRemainingEU = targetEU > 0 ? Math.max(0, cleanEU(targetEU - totalAfterEU)) : 0;
+
+    const reachesBreakthrough = targetEU > 0 && totalAfterEU + CALC_EPS >= targetEU;
+    const willAdvance = reachesBreakthrough && canAdvance;
+    const blockedByCeiling = reachesBreakthrough && (isAtCeiling || isAboveCeiling || nextExceedsCeiling);
+    const excessBreakthroughEU = reachesBreakthrough ? Math.max(0, cleanEU(totalAfterEU - targetEU)) : 0;
+
+    // Same-rank future progression estimate (based on Corebearer's current-rank EU yield)
+    const sameRankKillsNeeded = targetEU > 0 && capacity.sameRankYield > 0
+        ? Math.ceil(Math.max(0, remainingBeforeEU - CALC_EPS) / capacity.sameRankYield)
+        : 0;
+    const runsNeeded = sameRankKillsNeeded > 0 ? Math.ceil(sameRankKillsNeeded / capacity.killsCap) : 0;
+    const estimatedWeeks = runsNeeded / CALC_RUNS_PER_WEEK;
+    const estimatedDays = estimatedWeeks * 7;
+
+    const projectedKillsNeeded = targetEU > 0 && capacity.sameRankYield > 0
+        ? Math.ceil(Math.max(0, projectedRemainingEU - CALC_EPS) / capacity.sameRankYield)
+        : 0;
+    const projectedRunsNeeded = projectedKillsNeeded > 0 ? Math.ceil(projectedKillsNeeded / capacity.killsCap) : 0;
+    const projectedWeeks = projectedRunsNeeded / CALC_RUNS_PER_WEEK;
+
+    const breakthroughKillsBreakdown = willAdvance
+        ? countKillsUsedForBreakthrough(effectiveEntries, startIdx, baseCurrentEU, targetEU)
+        : null;
+
+    return {
+        startRankData,
+        startIdx,
+        potInfo,
+        capacity,
+        baseCurrentEU,
+        targetEU,
+        isAtMaxRank,
+        nextFullIdx,
+        nextFullRank,
+        skippedPseudoRanks,
+        isAtCeiling,
+        isAboveCeiling,
+        nextExceedsCeiling,
+        canAdvance,
+        validEntries,
+        queueOnlyEU,
+        draftOnlyEU,
+        submittedEU,
+        submittedKills,
+        submittedEquivKills,
+        exceedsDailyLimit,
+        excessEU,
+        excessEquivKills,
+        creditedEU,
+        discardedDailyEU,
+        effectiveEntries,
+        effectiveKills,
+        removedDailyEntries,
+        removedDailyKills,
+        trimPreview,
+        totalAfterEU,
+        remainingBeforeEU,
+        projectedRemainingEU,
+        reachesBreakthrough,
+        willAdvance,
+        blockedByCeiling,
+        excessBreakthroughEU,
+        sameRankKillsNeeded,
+        runsNeeded,
+        estimatedWeeks,
+        estimatedDays,
+        projectedKillsNeeded,
+        projectedRunsNeeded,
+        projectedWeeks,
+        breakthroughKillsBreakdown,
+        dailyPolicy
+    };
+}
+
+function getCalcPrefStorageKey(filePath) {
+    return 'ov_calc_prefs_' + filePath;
+}
+
+function loadCalcPrefs(filePath) {
+    try {
+        if (typeof localStorage === 'undefined') return { skipRankPopup: false, skipLimitPopup: false };
+        const raw = localStorage.getItem(getCalcPrefStorageKey(filePath));
+        if (!raw) return { skipRankPopup: false, skipLimitPopup: false };
+        const parsed = JSON.parse(raw);
+        return {
+            skipRankPopup: Boolean(parsed.skipRankPopup),
+            skipLimitPopup: Boolean(parsed.skipLimitPopup)
+        };
+    } catch (_) {
+        return { skipRankPopup: false, skipLimitPopup: false };
+    }
+}
+
+function saveCalcPrefs(filePath, prefs) {
+    try {
+        if (typeof localStorage === 'undefined') return;
+        localStorage.setItem(getCalcPrefStorageKey(filePath), JSON.stringify({
+            skipRankPopup: Boolean(prefs.skipRankPopup),
+            skipLimitPopup: Boolean(prefs.skipLimitPopup)
+        }));
+    } catch (_) {}
+}
+
+function getCalcState(filePath) {
+    if (!window.ovCalcState) window.ovCalcState = {};
+    if (!window.ovCalcState[filePath]) {
+        const prefs = loadCalcPrefs(filePath);
+        window.ovCalcState[filePath] = {
+            queue: [],
+            nextEntryId: 1,
+            draftRank: '',
+            draftQty: '',
+            skipRankPopup: prefs.skipRankPopup,
+            skipLimitPopup: prefs.skipLimitPopup,
+            isProcessing: false
+        };
+    }
+    return window.ovCalcState[filePath];
+}
+
+function getEffectiveCalcInput(state) {
+    const queued = (state.queue || []).map(e => ({ id: e.id, rank: e.rank, count: e.count, source: 'queue' }));
+    const draftRank = (state.draftRank || '').trim();
+    const qtyRes = parseStrictPositiveInt(state.draftQty);
+
+    if (!draftRank && qtyRes.empty) {
+        return {
+            entries: queued,
+            hasDraftError: false,
+            isPartialDraft: false,
+            errorMsg: '',
+            includesDraft: false,
+            draftEmpty: true
+        };
+    }
+
+    if (draftRank && qtyRes.ok) {
+        const normRank = normalizeRank(draftRank);
+        const rIdx = RANKS.findIndex(r => r.rank === normRank);
+        if (rIdx < 0) {
+            return {
+                entries: queued,
+                hasDraftError: true,
+                isPartialDraft: false,
+                errorMsg: 'Selected creature rank is not recognized.',
+                includesDraft: false,
+                draftEmpty: false
+            };
+        }
+        queued.push({ id: 'draft', rank: RANKS[rIdx].rank, count: qtyRes.value, source: 'draft' });
+        return {
+            entries: queued,
+            hasDraftError: false,
+            isPartialDraft: false,
+            errorMsg: '',
+            includesDraft: true,
+            draftEmpty: false
+        };
+    }
+
+    if (qtyRes.invalid) {
+        return {
+            entries: queued,
+            hasDraftError: true,
+            isPartialDraft: false,
+            errorMsg: 'Quantity must be a positive whole number (1 or greater).',
+            includesDraft: false,
+            draftEmpty: false
+        };
+    }
+
+    if (draftRank && qtyRes.empty) {
+        return {
+            entries: queued,
+            hasDraftError: true,
+            isPartialDraft: true,
+            errorMsg: 'Enter a quantity for the selected rank, or clear the rank selection.',
+            includesDraft: false,
+            draftEmpty: false
+        };
+    }
+
+    return {
+        entries: queued,
+        hasDraftError: true,
+        isPartialDraft: true,
+        errorMsg: 'Select a creature rank for the entered quantity, or clear the quantity field.',
+        includesDraft: false,
+        draftEmpty: false
+    };
+}
+
+function ensureCalcUpgradeStyles() {
+    if (typeof document === 'undefined' || document.getElementById('ov-calc-upgrade-styles')) return;
+    const style = document.createElement('style');
+    style.id = 'ov-calc-upgrade-styles';
+    style.textContent = `
+        .ov-calc-queue { margin-bottom: 10px; border: 1px solid #3a2c18; background: rgba(18,12,7,0.85); padding: 8px; }
+        .ov-calc-queue-hdr { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-family: 'Fira Code', monospace; font-size: 0.68em; letter-spacing: 0.08em; color: #c8a978; text-transform: uppercase; margin-bottom: 6px; }
+        .ov-calc-queue-list { display: flex; flex-direction: column; gap: 5px; max-height: 170px; overflow-y: auto; }
+        .ov-calc-queue-item { display: flex; align-items: center; gap: 6px; padding: 5px 7px; background: rgba(255,255,255,0.03); border: 1px solid #2b2012; font-size: 0.78em; color: #e8dfd2; }
+        .ov-calc-q-rank { font-weight: 700; min-width: 44px; }
+        .ov-calc-q-qty { font-family: 'Fira Code', monospace; color: #f5e6d0; }
+        .ov-calc-q-eu { margin-left: auto; font-family: 'Fira Code', monospace; font-size: 0.9em; color: #b8aa96; text-align: right; }
+        .ov-calc-q-mult { font-size: 0.85em; color: #eab308; }
+        .ov-calc-queue-rm { background: transparent; border: 1px solid #593326; color: #f87171; cursor: pointer; font-size: 0.85em; line-height: 1; padding: 3px 7px; min-height: 24px; }
+        .ov-calc-queue-rm:hover { background: rgba(239,68,68,0.18); border-color: #ef4444; }
+        .ov-calc-entry-row { display: flex; gap: 6px; align-items: stretch; flex-wrap: wrap; margin-bottom: 6px; }
+        .ov-calc-entry-row .ov-dd { flex: 1 1 165px; min-width: 0; }
+        .ov-calc-entry-row input[type="number"] { flex: 0 0 76px; min-width: 64px; padding: 6px 8px; box-sizing: border-box; }
+        .ov-calc-add-btn { flex: 0 0 auto; padding: 6px 12px; font-family: 'Fira Code', monospace; font-size: 0.75em; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; background: rgba(217,119,6,0.18); color: #fbbf24; border: 1px solid #925614; cursor: pointer; min-height: 32px; }
+        .ov-calc-add-btn:hover { background: rgba(217,119,6,0.32); border-color: #fbbf24; }
+        .ov-calc-msg { font-size: 0.76em; line-height: 1.35; margin: 4px 0 8px; padding: 5px 8px; border-left: 2px solid #f59e0b; background: rgba(245,158,11,0.1); color: #fcd34d; display: none; }
+        .ov-calc-msg.is-error { border-left-color: #ef4444; background: rgba(239,68,68,0.12); color: #fca5a5; }
+        .ov-calc-msg.is-info { border-left-color: #38bdf8; background: rgba(56,189,248,0.1); color: #bae6fd; }
+        .ov-calc-preview { margin-top: 10px; border: 1px solid #2e2315; background: rgba(14,10,6,0.92); padding: 10px; font-size: 0.78em; color: #ddd2c0; }
+        .ov-calc-preview-hdr { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px; font-family: 'Fira Code', monospace; font-size: 0.82em; letter-spacing: 0.08em; text-transform: uppercase; color: #c8a978; margin-bottom: 8px; border-bottom: 1px solid #2a1e10; padding-bottom: 5px; }
+        .ov-calc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+        .ov-calc-stat { background: rgba(255,255,255,0.025); border: 1px solid #241a0f; padding: 6px 8px; min-width: 0; }
+        .ov-calc-stat-lbl { font-family: 'Fira Code', monospace; font-size: 0.76em; color: #9c8c76; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 2px; }
+        .ov-calc-stat-val { font-weight: 700; color: #f3eadc; word-break: break-word; }
+        .ov-calc-stat-sub { font-size: 0.82em; color: #a7967d; margin-top: 2px; line-height: 1.25; }
+        .ov-calc-sep { height: 1px; background: #261b0e; margin: 8px 0; }
+        .ov-calc-alert { margin-top: 8px; padding: 8px 9px; border-left: 3px solid #f59e0b; background: rgba(245,158,11,0.1); font-size: 0.92em; line-height: 1.4; color: #fde68a; }
+        .ov-calc-alert.is-danger { border-left-color: #ef4444; background: rgba(239,68,68,0.13); color: #fecaca; }
+        .ov-calc-alert.is-info { border-left-color: #38bdf8; background: rgba(56,189,248,0.09); color: #bae6fd; }
+        .ov-calc-alert-title { font-family: 'Fira Code', monospace; font-size: 0.88em; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 3px; }
+        .ov-calc-alert-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 10px; margin-top: 4px; font-family: 'Fira Code', monospace; font-size: 0.86em; }
+        .ov-calc-settings { margin-top: 10px; padding-top: 8px; border-top: 1px solid #2b2012; display: flex; flex-direction: column; gap: 6px; }
+        .ov-calc-toggle-row { display: flex; align-items: flex-start; gap: 8px; font-size: 0.77em; color: #cbbca5; cursor: pointer; line-height: 1.3; }
+        .ov-calc-toggle-row input[type="checkbox"] { margin: 2px 0 0; accent-color: #d97706; flex: 0 0 auto; width: 15px; height: 15px; }
+        .ov-calc-toggle-hint { display: block; font-size: 0.88em; color: #8c7d69; margin-top: 1px; }
+        .ov-calc-modal-backdrop { position: fixed; inset: 0; z-index: 10010; background: rgba(0,0,0,0.78); display: flex; align-items: center; justify-content: center; padding: 12px; box-sizing: border-box; }
+        .ov-calc-modal { width: min(460px, 94vw); max-height: 86vh; overflow-y: auto; background: #120d08; border: 1px solid #5c3d1e; box-shadow: 0 18px 48px rgba(0,0,0,0.85); color: #ede4d5; padding: 14px; box-sizing: border-box; font-size: 0.86em; line-height: 1.45; }
+        .ov-calc-modal-title { font-family: 'Fira Code', monospace; font-size: 0.88em; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #fbbf24; margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid #332414; }
+        .ov-calc-modal-kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 8px 0; }
+        .ov-calc-modal-cell { background: rgba(255,255,255,0.03); border: 1px solid #2b2012; padding: 6px 8px; }
+        .ov-calc-modal-cell span { display: block; font-family: 'Fira Code', monospace; font-size: 0.72em; color: #9c8c76; text-transform: uppercase; }
+        .ov-calc-modal-cell strong { font-size: 0.96em; color: #f8efe0; }
+        .ov-calc-modal-warn { margin: 8px 0; padding: 7px 9px; border-left: 3px solid #ef4444; background: rgba(239,68,68,0.12); color: #fecaca; font-size: 0.9em; }
+        .ov-calc-modal-note { margin: 8px 0; padding: 7px 9px; border-left: 3px solid #38bdf8; background: rgba(56,189,248,0.1); color: #bae6fd; font-size: 0.88em; }
+        .ov-calc-modal-check { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0 4px; padding: 8px; background: rgba(255,255,255,0.03); border: 1px solid #332414; cursor: pointer; }
+        .ov-calc-modal-check input { margin-top: 2px; accent-color: #d97706; width: 16px; height: 16px; flex: 0 0 auto; }
+        .ov-calc-modal-actions { display: flex; flex-direction: column; gap: 7px; margin-top: 12px; }
+        .ov-calc-mbtn { width: 100%; text-align: left; padding: 9px 11px; border: 1px solid #44311c; background: #1d150c; color: #f3eadc; cursor: pointer; font-size: 0.9em; line-height: 1.3; min-height: 40px; }
+        .ov-calc-mbtn strong { display: block; font-family: 'Fira Code', monospace; font-size: 0.86em; letter-spacing: 0.04em; text-transform: uppercase; }
+        .ov-calc-mbtn small { display: block; opacity: 0.86; font-size: 0.84em; margin-top: 2px; }
+        .ov-calc-mbtn.is-danger { border-color: #7f1d1d; background: rgba(153,27,27,0.22); color: #fecaca; }
+        .ov-calc-mbtn.is-danger:hover { border-color: #ef4444; background: rgba(185,28,28,0.34); }
+        .ov-calc-mbtn.is-warn { border-color: #854d0e; background: rgba(161,98,7,0.22); color: #fde68a; }
+        .ov-calc-mbtn.is-warn:hover { border-color: #eab308; background: rgba(161,98,7,0.35); }
+        .ov-calc-mbtn.is-safe { border-color: #0e7490; background: rgba(14,116,144,0.22); color: #cffafe; }
+        .ov-calc-mbtn.is-safe:hover { border-color: #22d3ee; background: rgba(14,116,144,0.35); }
+        .ov-calc-mbtn.is-primary { border-color: #d97706; background: rgba(217,119,6,0.28); color: #fef3c7; text-align: center; }
+        .ov-calc-mbtn.is-primary:hover { background: rgba(217,119,6,0.42); }
+        .ov-calc-mbtn.is-cancel { border-color: #3f362c; background: transparent; color: #b8aa96; text-align: center; min-height: 36px; padding: 7px 10px; }
+        .ov-calc-mbtn.is-cancel:hover { border-color: #7c6b57; color: #f3eadc; }
+        @media (max-width: 420px) {
+            .ov-calc-grid, .ov-calc-alert-grid, .ov-calc-modal-kv { grid-template-columns: 1fr; }
+            .ov-calc-entry-row input[type="number"] { flex: 1 1 80px; }
+            .ov-calc-add-btn { flex: 1 1 80px; }
+        }
+    `;
+    document.head.appendChild(style);
+}
+
+function showCalcConfirmModal({ title, bodyHTML, accentColor, checkbox, actions }) {
+    return new Promise((resolve) => {
+        ensureCalcUpgradeStyles();
+        const backdrop = document.createElement('div');
+        backdrop.className = 'ov-calc-modal-backdrop';
+        backdrop.setAttribute('role', 'dialog');
+        backdrop.setAttribute('aria-modal', 'true');
+
+        const modal = document.createElement('div');
+        modal.className = 'ov-calc-modal';
+        if (accentColor) modal.style.borderColor = accentColor;
+
+        const titleEl = document.createElement('div');
+        titleEl.className = 'ov-calc-modal-title';
+        if (accentColor) titleEl.style.color = accentColor;
+        titleEl.textContent = title;
+        modal.appendChild(titleEl);
+
+        const bodyEl = document.createElement('div');
+        bodyEl.className = 'ov-calc-modal-body';
+        bodyEl.innerHTML = bodyHTML;
+        modal.appendChild(bodyEl);
+
+        let checkboxEl = null;
+        if (checkbox) {
+            const labelEl = document.createElement('label');
+            labelEl.className = 'ov-calc-modal-check';
+            checkboxEl = document.createElement('input');
+            checkboxEl.type = 'checkbox';
+            checkboxEl.checked = Boolean(checkbox.checked);
+            const txtWrap = document.createElement('span');
+            txtWrap.innerHTML = `<strong>${escCalcHtml(checkbox.label)}</strong>${checkbox.hint ? `<span class="ov-calc-toggle-hint">${escCalcHtml(checkbox.hint)}</span>` : ''}`;
+            labelEl.appendChild(checkboxEl);
+            labelEl.appendChild(txtWrap);
+            modal.appendChild(labelEl);
+            if (typeof checkbox.onChange === 'function') {
+                checkboxEl.addEventListener('change', () => checkbox.onChange(checkboxEl.checked, bodyEl));
+            }
+        }
+
+        const actionsEl = document.createElement('div');
+        actionsEl.className = 'ov-calc-modal-actions';
+
+        let settled = false;
+        const finish = (actionId) => {
+            if (settled) return;
+            settled = true;
+            document.removeEventListener('keydown', onKey);
+            backdrop.remove();
+            resolve({ actionId, checked: checkboxEl ? checkboxEl.checked : false });
+        };
+
+        const onKey = (e) => {
+            if (e.key === 'Escape') {
+                e.stopPropagation();
+                finish(null);
+            }
+        };
+        document.addEventListener('keydown', onKey);
+
+        backdrop.addEventListener('click', (e) => {
+            if (e.target === backdrop) finish(null);
+        });
+
+        for (const act of (actions || [])) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `ov-calc-mbtn ${act.cls || ''}`.trim();
+            btn.innerHTML = act.sub
+                ? `<strong>${escCalcHtml(act.label)}</strong><small>${escCalcHtml(act.sub)}</small>`
+                : `<strong>${escCalcHtml(act.label)}</strong>`;
+            btn.addEventListener('click', () => finish(act.id));
+            actionsEl.appendChild(btn);
+        }
+
+        modal.appendChild(actionsEl);
+        backdrop.appendChild(modal);
+        document.body.appendChild(backdrop);
+    });
 }
 
 
@@ -1048,11 +1683,25 @@ async function renderDetail(p, listItem) {
         </div>
         <div class="ov-calc" id="calc-${cleanId}">
             <div class="ov-calc-title">\u26a0 INITIATE MANUAL CORE SYNC</div>
-            <div class="ov-calc-row">
+            <div class="ov-calc-queue" id="calc-queue-${cleanId}" style="display:none;"></div>
+            <div class="ov-calc-entry-row">
                 <div id="calc-rank-${cleanId}" class="ov-dd-placeholder"></div>
-                <input type="number" id="calc-count-${cleanId}" placeholder="QTY" min="1">
+                <input type="number" id="calc-count-${cleanId}" placeholder="QTY" min="1" step="1" inputmode="numeric">
+                <button type="button" class="ov-calc-add-btn" id="calc-add-${cleanId}">Add</button>
             </div>
+            <div class="ov-calc-msg" id="calc-msg-${cleanId}"></div>
             <button class="ov-btn" id="calc-btn-${cleanId}">PROCESS ENERGY</button>
+            <div class="ov-calc-preview" id="calc-preview-${cleanId}"></div>
+            <div class="ov-calc-settings" id="calc-settings-${cleanId}">
+                <label class="ov-calc-toggle-row">
+                    <input type="checkbox" id="calc-skip-rank-${cleanId}">
+                    <span>Skip Rank Advancement Popup<span class="ov-calc-toggle-hint">Auto-advances to the next full biological rank, discards excess EU, and preserves all submitted kill counts.</span></span>
+                </label>
+                <label class="ov-calc-toggle-row">
+                    <input type="checkbox" id="calc-skip-limit-${cleanId}">
+                    <span>Skip Daily Limits Popup<span class="ov-calc-toggle-hint">Automatically applies Respect Limit \u2014 Preserve Kill Counts without bypassing daily capacity.</span></span>
+                </label>
+            </div>
         </div>
     </div>
 
@@ -1543,25 +2192,361 @@ async function renderDetail(p, listItem) {
     }
 
 
-    // ── SYNC BUTTON & CALC RANK DROPDOWN ──
-    const calcBtn=detailContent.querySelector(`#calc-btn-${cleanId}`);
+    // ── UPGRADED ESSENCE CALCULATOR (QUEUE, LIVE PREVIEW, LIMITS, POPUPS) ──
+    ensureCalcUpgradeStyles();
+    const calcState = getCalcState(filePath);
+    const calcQueueEl = detailContent.querySelector(`#calc-queue-${cleanId}`);
+    const calcCountInp = detailContent.querySelector(`#calc-count-${cleanId}`);
+    const calcAddBtn = detailContent.querySelector(`#calc-add-${cleanId}`);
+    const calcBtn = detailContent.querySelector(`#calc-btn-${cleanId}`);
+    const calcMsgEl = detailContent.querySelector(`#calc-msg-${cleanId}`);
+    const calcPreviewEl = detailContent.querySelector(`#calc-preview-${cleanId}`);
+    const calcSkipRankCb = detailContent.querySelector(`#calc-skip-rank-${cleanId}`);
+    const calcSkipLimitCb = detailContent.querySelector(`#calc-skip-limit-${cleanId}`);
     const calcRankPlaceholder = detailContent.querySelector(`#calc-rank-${cleanId}`);
+    let calcRankDd = null;
+
+    const showCalcMsg = (text, kind = 'warn') => {
+        if (!calcMsgEl) return;
+        if (!text) {
+            calcMsgEl.textContent = '';
+            calcMsgEl.style.display = 'none';
+            calcMsgEl.className = 'ov-calc-msg';
+            return;
+        }
+        calcMsgEl.textContent = text;
+        calcMsgEl.className = 'ov-calc-msg' + (kind === 'error' ? ' is-error' : kind === 'info' ? ' is-info' : '');
+        calcMsgEl.style.display = 'block';
+    };
+
+    const resetDraftInputs = () => {
+        calcState.draftRank = '';
+        calcState.draftQty = '';
+        if (calcRankDd) {
+            calcRankDd.value = '';
+            const trig = calcRankDd.querySelector('.ov-dd-trigger');
+            if (trig) trig.style.color = '';
+        }
+        if (calcCountInp) calcCountInp.value = '';
+    };
+
+    const renderCalcQueue = () => {
+        if (!calcQueueEl) return;
+        if (!calcState.queue.length) {
+            calcQueueEl.style.display = 'none';
+            calcQueueEl.innerHTML = '';
+            return;
+        }
+        const qTotals = aggregateKillCounts(calcState.queue);
+        let qEU = 0;
+        const rowsHtml = calcState.queue.map((entry, idx) => {
+            const normR = normalizeRank(entry.rank);
+            const tIdx = RANKS.findIndex(r => r.rank === normR);
+            const tData = tIdx >= 0 ? RANKS[tIdx] : RANKS[0];
+            const mult = tIdx >= 0 ? getGapMultiplier(tIdx, rankIdx) : 1.0;
+            const unitEU = cleanEU(tData.euPerKill * mult);
+            const subEU = cleanEU(unitEU * entry.count);
+            qEU = cleanEU(qEU + subEU);
+            const cCol = TIER_COLOR[tData.tier] || '#ccc';
+            const multBadge = mult !== 1.0 ? ` <span class="ov-calc-q-mult">(${mult}\u00d7)</span>` : '';
+            return `<div class="ov-calc-queue-item" data-qidx="${idx}">
+                <span class="ov-calc-q-rank" style="color:${cCol}">${escCalcHtml(tData.rank)}</span>
+                <span class="ov-calc-q-qty">\u00d7 ${entry.count.toLocaleString()}</span>
+                <span class="ov-calc-q-eu">+${fmtNum(subEU)} EU${multBadge}</span>
+                <button type="button" class="ov-calc-queue-rm" data-rm-id="${entry.id}" title="Remove entry" aria-label="Remove entry">\u00d7</button>
+            </div>`;
+        }).join('');
+
+        calcQueueEl.innerHTML = `
+            <div class="ov-calc-queue-hdr">
+                <span>Pending Queue (${calcState.queue.length} ${calcState.queue.length === 1 ? 'entry' : 'entries'})</span>
+                <span>${qTotals.total.toLocaleString()} kills \u2022 +${fmtNum(qEU)} EU</span>
+            </div>
+            <div class="ov-calc-queue-list">${rowsHtml}</div>
+        `;
+        calcQueueEl.style.display = 'block';
+
+        calcQueueEl.querySelectorAll('.ov-calc-queue-rm').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const rmId = Number(btn.getAttribute('data-rm-id'));
+                calcState.queue = calcState.queue.filter(item => item.id !== rmId);
+                showCalcMsg('');
+                renderCalcQueue();
+                renderCalcPreview();
+            });
+        });
+    };
+
+    const renderCalcPreview = () => {
+        if (!calcPreviewEl) return;
+        const inputInfo = getEffectiveCalcInput(calcState);
+        const ev = evaluateEssenceBatch({
+            rank: p.rank,
+            currentEU,
+            breakthroughTarget: targetEU,
+            corePotential: p.core_potential,
+            entries: inputInfo.entries,
+            dailyPolicy: 'preview'
+        });
+
+        const potLabel = ev.potInfo.isKnown
+            ? `${escCalcHtml(ev.potInfo.potential.name)} (cap ${escCalcHtml(ev.potInfo.potential.maxRankTier)})`
+            : (ev.potInfo.raw ? `${escCalcHtml(ev.potInfo.raw)} (unrecognized)` : 'Not set');
+
+        const reqText = ev.targetEU > 0 ? `${fmtNum(ev.targetEU)} EU` : 'No target';
+        const remBeforeText = ev.targetEU > 0 ? `${fmtNum(ev.remainingBeforeEU)} EU` : '\u2014';
+
+        let sameRankNeededText = '\u2014';
+        if (ev.targetEU > 0) {
+            if (ev.remainingBeforeEU <= CALC_EPS) {
+                sameRankNeededText = '0 kills (threshold met)';
+            } else {
+                sameRankNeededText = `${ev.sameRankKillsNeeded.toLocaleString()} \u00d7 ${escCalcHtml(ev.startRankData.rank)}`;
+            }
+        }
+
+        let submittedSub = 'No entries queued or selected';
+        if (ev.validEntries.length > 0) {
+            if (ev.queueOnlyEU > 0 && ev.draftOnlyEU > 0) {
+                submittedSub = `Pending: +${fmtNum(ev.queueOnlyEU)} EU \u2022 Draft: +${fmtNum(ev.draftOnlyEU)} EU`;
+            } else if (ev.draftOnlyEU > 0) {
+                submittedSub = `${ev.submittedKills.total.toLocaleString()} kill(s) from current input`;
+            } else {
+                submittedSub = `${ev.submittedKills.total.toLocaleString()} kill(s) in pending queue`;
+            }
+        }
+
+        let projectedText = ev.targetEU > 0 ? `${fmtNum(ev.projectedRemainingEU)} EU` : '\u2014';
+        let projectedSub = ev.targetEU > 0
+            ? (ev.projectedKillsNeeded > 0
+                ? `~${ev.projectedKillsNeeded.toLocaleString()} same-rank kills left after batch`
+                : 'Remaining EU clears target')
+            : 'No breakthrough requirement';
+
+        if (ev.blockedByCeiling) {
+            projectedText = 'Ceiling Reached';
+            projectedSub = ev.isAboveCeiling
+                ? `Current rank exceeds ${escCalcHtml(ev.potInfo.potential.name)} cap`
+                : `Max rank ${escCalcHtml(ev.potInfo.potential.maxRankTier)} \u2014 advancement blocked`;
+        } else if (ev.isAtMaxRank && ev.reachesBreakthrough) {
+            projectedText = 'Max Rank';
+            projectedSub = 'Highest rank in system reached';
+        } else if (ev.willAdvance) {
+            projectedText = `0 EU (Breakthrough \u2192 ${escCalcHtml(ev.nextFullRank.rank)})`;
+            projectedSub = ev.excessBreakthroughEU > 0
+                ? `Excess ${fmtNum(ev.excessBreakthroughEU)} EU will be discarded`
+                : 'Exact breakthrough requirement met';
+        }
+
+        const capText = `${ev.capacity.killsCap.toLocaleString()} kills / ${fmtNum(ev.capacity.euCap)} EU`;
+        const capSub = `Tier base ${ev.capacity.baseLimit} \u00d7 ${ev.capacity.mult}\u00d7 potential (${fmtNum(ev.capacity.sameRankYield)} EU/kill)`;
+        const equivText = `${fmtEquivKills(ev.submittedEquivKills)} equiv. kills`;
+        const equivSub = ev.submittedEU > 0
+            ? `${fmtNum(ev.submittedEU)} EU relative to ${escCalcHtml(ev.startRankData.rank)} yield`
+            : `Relative to ${escCalcHtml(ev.startRankData.rank)} (${fmtNum(ev.capacity.sameRankYield)} EU/kill)`;
+
+        const runsText = ev.targetEU > 0 ? `${ev.runsNeeded.toLocaleString()} ${ev.runsNeeded === 1 ? 'run' : 'runs'}` : '\u2014';
+        const runsSub = ev.targetEU > 0
+            ? (ev.validEntries.length > 0 && !ev.reachesBreakthrough
+                ? `After batch: ${ev.projectedRunsNeeded.toLocaleString()} run(s) left`
+                : `At ${ev.capacity.killsCap.toLocaleString()} same-rank kills/run`)
+            : 'No target set';
+
+        const timeText = ev.targetEU > 0
+            ? (ev.runsNeeded === 0
+                ? '0 weeks'
+                : `${ev.estimatedWeeks.toFixed(1)} wks (~${Math.ceil(ev.estimatedDays).toLocaleString()} days)`)
+            : '\u2014';
+        const timeSub = `Assumes ${CALC_RUNS_PER_WEEK} dungeon runs / week`;
+
+        let alertsHtml = '';
+
+        if (!ev.potInfo.isKnown) {
+            alertsHtml += `<div class="ov-calc-alert is-info">
+                <div class="ov-calc-alert-title">\u2139 Core Potential ${ev.potInfo.raw ? 'Unrecognized' : 'Not Set'}</div>
+                Using default <strong>1.0\u00d7</strong> daily capacity multiplier. No potential ceiling is enforced until a valid Core Potential is set.
+            </div>`;
+        }
+
+        if (ev.isAboveCeiling) {
+            alertsHtml += `<div class="ov-calc-alert is-danger">
+                <div class="ov-calc-alert-title">\u26a0 Above Core Potential Ceiling</div>
+                Current rank <strong>${escCalcHtml(ev.startRankData.rank)}</strong> is already above the <strong>${escCalcHtml(ev.potInfo.potential.name)}</strong> ceiling (<strong>${escCalcHtml(ev.potInfo.potential.maxRankTier)}</strong>). Existing rank will NOT be changed, and further advancement is blocked.
+            </div>`;
+        } else if (ev.isAtCeiling || ev.nextExceedsCeiling) {
+            alertsHtml += `<div class="ov-calc-alert">
+                <div class="ov-calc-alert-title">\u26a0 Core Potential Ceiling Reached</div>
+                <strong>${escCalcHtml(ev.potInfo.potential.name)}</strong> limits progression to <strong>${escCalcHtml(ev.potInfo.potential.maxRankTier)}</strong> (inclusive). Further rank advancement is blocked.
+            </div>`;
+        } else if (ev.isAtMaxRank) {
+            alertsHtml += `<div class="ov-calc-alert is-info">
+                <div class="ov-calc-alert-title">\u2139 Maximum Rank Reached</div>
+                <strong>${escCalcHtml(ev.startRankData.rank)}</strong> is the highest configured biological rank.
+            </div>`;
+        }
+
+        if (ev.exceedsDailyLimit) {
+            alertsHtml += `<div class="ov-calc-alert is-danger">
+                <div class="ov-calc-alert-title">\u26a0 Daily Absorption Limit Exceeded</div>
+                <div class="ov-calc-alert-grid">
+                    <div>Allowed Cap: <strong>${fmtNum(ev.capacity.euCap)} EU</strong> (${ev.capacity.killsCap} kills)</div>
+                    <div>Submitted Load: <strong>${fmtNum(ev.submittedEU)} EU</strong> (${fmtEquivKills(ev.submittedEquivKills)} equiv.)</div>
+                    <div>Excess Essence: <strong>${fmtNum(ev.excessEU)} EU</strong></div>
+                    <div>Excess Equiv. Kills: <strong>${fmtEquivKills(ev.excessEquivKills)}</strong></div>
+                </div>
+            </div>`;
+        }
+
+        if (ev.willAdvance && ev.skippedPseudoRanks.length > 0) {
+            alertsHtml += `<div class="ov-calc-alert is-info">
+                <div class="ov-calc-alert-title">\u2139 Pseudo-Rank Skipped</div>
+                Advancement moves directly to the next full biological rank: <strong>${escCalcHtml(ev.startRankData.rank)} \u2192 ${escCalcHtml(ev.nextFullRank.rank)}</strong> (skipping ${escCalcHtml(ev.skippedPseudoRanks.join(', '))}).
+            </div>`;
+        }
+
+        calcPreviewEl.innerHTML = `
+            <div class="ov-calc-preview-hdr">
+                <span>Live Progression Preview</span>
+                <span>${escCalcHtml(ev.startRankData.rank)} \u2022 ${potLabel}</span>
+            </div>
+            <div class="ov-calc-grid">
+                <div class="ov-calc-stat">
+                    <div class="ov-calc-stat-lbl">Current Rank</div>
+                    <div class="ov-calc-stat-val" style="color:${TIER_COLOR[ev.startRankData.tier] || '#fff'}">${escCalcHtml(ev.startRankData.rank)}</div>
+                    <div class="ov-calc-stat-sub">${ev.nextFullRank ? `Next full: ${escCalcHtml(ev.nextFullRank.rank)}` : 'No higher rank'}</div>
+                </div>
+                <div class="ov-calc-stat">
+                    <div class="ov-calc-stat-lbl">Current / Required EU</div>
+                    <div class="ov-calc-stat-val">${fmtNum(ev.baseCurrentEU)} / ${reqText}</div>
+                    <div class="ov-calc-stat-sub">Remaining needed: ${remBeforeText}</div>
+                </div>
+                <div class="ov-calc-stat">
+                    <div class="ov-calc-stat-lbl">Same-Rank Kills Needed</div>
+                    <div class="ov-calc-stat-val">${sameRankNeededText}</div>
+                    <div class="ov-calc-stat-sub">Default yield: ${fmtNum(ev.capacity.sameRankYield)} EU/kill</div>
+                </div>
+                <div class="ov-calc-stat">
+                    <div class="ov-calc-stat-lbl">Selected + Pending EU</div>
+                    <div class="ov-calc-stat-val">+${fmtNum(ev.submittedEU)} EU</div>
+                    <div class="ov-calc-stat-sub">${submittedSub}</div>
+                </div>
+                <div class="ov-calc-stat" style="grid-column: 1 / -1;">
+                    <div class="ov-calc-stat-lbl">Projected Remaining After Processing</div>
+                    <div class="ov-calc-stat-val">${projectedText}</div>
+                    <div class="ov-calc-stat-sub">${projectedSub}</div>
+                </div>
+            </div>
+            <div class="ov-calc-sep"></div>
+            <div class="ov-calc-grid">
+                <div class="ov-calc-stat">
+                    <div class="ov-calc-stat-lbl">Daily Absorption Capacity</div>
+                    <div class="ov-calc-stat-val">${capText}</div>
+                    <div class="ov-calc-stat-sub">${capSub}</div>
+                </div>
+                <div class="ov-calc-stat">
+                    <div class="ov-calc-stat-lbl">Batch Load (Equiv. Kills)</div>
+                    <div class="ov-calc-stat-val">${equivText}</div>
+                    <div class="ov-calc-stat-sub">${equivSub}</div>
+                </div>
+                <div class="ov-calc-stat">
+                    <div class="ov-calc-stat-lbl">Est. Dungeon Runs</div>
+                    <div class="ov-calc-stat-val">${runsText}</div>
+                    <div class="ov-calc-stat-sub">${runsSub}</div>
+                </div>
+                <div class="ov-calc-stat">
+                    <div class="ov-calc-stat-lbl">Est. Calendar Time</div>
+                    <div class="ov-calc-stat-val">${timeText}</div>
+                    <div class="ov-calc-stat-sub">${timeSub}</div>
+                </div>
+            </div>
+            ${alertsHtml}
+        `;
+    };
+
     if (calcRankPlaceholder) {
-        const calcRankDd = makeDropdown(
+        calcRankDd = makeDropdown(
             `calc-rank-${cleanId}`,
             [{ value: '', label: '\u2014 SELECT ASSIMILATED RANK \u2014' },
              ...RANKS.map((r, i) => {
+                 const mult = getGapMultiplier(i, rankIdx);
                  const diff = i - rankIdx;
-                 const mult = diff <= -2 ? 0.1 : diff === -1 ? 0.3 : diff === 0 ? 1.0 : diff === 1 ? 4.0 : 10.0;
                  const risk = diff <= -2 ? ' [INEFFICIENT]' : diff === -1 ? ' [LOW YIELD]' : diff === 1 ? ' [HIGH VALUE]' : diff >= 2 ? ' [FATAL RISK]' : '';
                  return { value: r.rank, label: `${r.rank} (+${fmtNum(r.euPerKill * mult)} EU)${risk}` };
              })],
-            '',
-            null,
+            calcState.draftRank || '',
+            (val) => {
+                calcState.draftRank = val || '';
+                showCalcMsg('');
+                renderCalcPreview();
+            },
             tColor
         );
         calcRankPlaceholder.replaceWith(calcRankDd);
     }
+
+    if (calcCountInp) {
+        calcCountInp.value = calcState.draftQty || '';
+        calcCountInp.addEventListener('input', () => {
+            calcState.draftQty = calcCountInp.value;
+            showCalcMsg('');
+            renderCalcPreview();
+        });
+        calcCountInp.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && calcAddBtn) {
+                e.preventDefault();
+                calcAddBtn.click();
+            }
+        });
+    }
+
+    if (calcSkipRankCb) {
+        calcSkipRankCb.checked = Boolean(calcState.skipRankPopup);
+        calcSkipRankCb.addEventListener('change', () => {
+            calcState.skipRankPopup = Boolean(calcSkipRankCb.checked);
+            saveCalcPrefs(filePath, calcState);
+        });
+    }
+
+    if (calcSkipLimitCb) {
+        calcSkipLimitCb.checked = Boolean(calcState.skipLimitPopup);
+        calcSkipLimitCb.addEventListener('change', () => {
+            calcState.skipLimitPopup = Boolean(calcSkipLimitCb.checked);
+            saveCalcPrefs(filePath, calcState);
+        });
+    }
+
+    if (calcAddBtn) {
+        calcAddBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const selRank = calcRankDd ? (calcRankDd.value || '') : '';
+            const qtyRes = parseStrictPositiveInt(calcCountInp ? calcCountInp.value : '');
+            if (!selRank) {
+                showCalcMsg('Select a creature rank before clicking Add.', 'error');
+                return;
+            }
+            const normRank = normalizeRank(selRank);
+            const rIdx = RANKS.findIndex(r => r.rank === normRank);
+            if (rIdx < 0) {
+                showCalcMsg('Selected creature rank is not recognized.', 'error');
+                return;
+            }
+            if (!qtyRes.ok) {
+                showCalcMsg('Enter a valid positive whole-number quantity (1 or greater).', 'error');
+                return;
+            }
+            calcState.queue.push({ id: calcState.nextEntryId++, rank: RANKS[rIdx].rank, count: qtyRes.value });
+            resetDraftInputs();
+            showCalcMsg('');
+            renderCalcQueue();
+            renderCalcPreview();
+        });
+    }
+
+    // Initial render of queue & live preview (restores state across collapse/expand & re-renders)
+    renderCalcQueue();
+    renderCalcPreview();
 
     // ═══════════════════════════════════════════════════════════
     // FIX 1: ovRenderInFlight is set BEFORE processFrontMatter
@@ -1569,100 +2554,312 @@ async function renderDetail(p, listItem) {
     // ═══════════════════════════════════════════════════════════
     if (calcBtn) {
         calcBtn.addEventListener('click', async () => {
-            const selRank = detailContent.querySelector(`#calc-rank-${cleanId}`)?.value || '';
-            const count   = parseInt(detailContent.querySelector(`#calc-count-${cleanId}`)?.value);
-            calcBtn.textContent = 'SYNCING PROTOCOLS...';
-            calcBtn.disabled = true;
-            const preState = captureDetailOpenState();
-            window.ovSkipScrollRestore = true;
-            // Set the flag BEFORE processFrontMatter to block auto-refresh
-            window.ovRenderInFlight = true;
+            if (calcState.isProcessing) return;
+            calcState.isProcessing = true;
+            const origBtnText = calcBtn.textContent;
+            const restoreBtn = () => {
+                calcBtn.textContent = origBtnText;
+                calcBtn.disabled = false;
+                calcState.isProcessing = false;
+            };
 
-            // v7.2: Capture computed values to update local state immediately.
-            // Bypasses Dataview cache latency that caused stale re-renders.
-            const updates = {};
+            try {
+                // Sync latest draft values in case DOM changed directly
+                calcState.draftRank = calcRankDd ? (calcRankDd.value || '') : (calcState.draftRank || '');
+                calcState.draftQty = calcCountInp ? calcCountInp.value : (calcState.draftQty || '');
 
-            await app.fileManager.processFrontMatter(
-                app.vault.getAbstractFileByPath(filePath),
-                fm => {
-                    let needsVitalsRecalc = false;
-                    let currentRankData = RANKS.find(r=>r.rank===normalizeRank(fm.rank)) || RANKS[0];
-                    if (!selRank || isNaN(count) || count <= 0) {
-                        needsVitalsRecalc = true;
-                        let rIdx = RANKS.findIndex(r=>r.rank===normalizeRank(fm.rank));
-                        if (rIdx > 0) {
-                            let autoKills = {};
-                            let totalAutoKills = 0;
-                            for (let i = 0; i < rIdx; i++) {
-                                if (RANKS[i].euRequired > 0) {
-                                    let killsReq = Math.ceil(RANKS[i].euRequired / RANKS[i].euPerKill);
-                                    autoKills[RANKS[i].rank] = killsReq;
-                                    totalAutoKills += killsReq;
+                const inputInfo = getEffectiveCalcInput(calcState);
+                if (inputInfo.hasDraftError) {
+                    showCalcMsg(inputInfo.errorMsg, 'error');
+                    restoreBtn();
+                    return;
+                }
+
+                const isLegacyEmptyBackfill = calcState.queue.length === 0 && inputInfo.draftEmpty;
+                let chosenDailyPolicy = 'ignore';
+                let preserveKillsOnAdvance = true;
+
+                if (!isLegacyEmptyBackfill) {
+                    const preEval = evaluateEssenceBatch({
+                        rank: p.rank,
+                        currentEU,
+                        breakthroughTarget: targetEU,
+                        corePotential: p.core_potential,
+                        entries: inputInfo.entries,
+                        dailyPolicy: 'preview'
+                    });
+
+                    // Step 1: Daily absorption limit handling
+                    if (preEval.exceedsDailyLimit) {
+                        if (calcState.skipLimitPopup) {
+                            // Never bypass daily limits when popup is skipped
+                            chosenDailyPolicy = 'respect';
+                        } else {
+                            const trimP = preEval.trimPreview || trimEntriesToDailyCap(preEval.validEntries, preEval.startIdx, preEval.capacity.euCap);
+                            const trimSub = trimP.acceptedKills.total > 0
+                                ? `Accept ${trimP.acceptedKills.total.toLocaleString()} kill(s) (+${fmtExactEU(trimP.acceptedEU)} EU); remove ${trimP.removedKills.total.toLocaleString()} kill(s) from the end.`
+                                : `First kill alone exceeds daily capacity \u2014 0 kills would be accepted.`;
+                            const limitRes = await showCalcConfirmModal({
+                                title: '\u26a0 Daily Absorption Limit Exceeded',
+                                accentColor: '#ef4444',
+                                bodyHTML: `
+                                    <div class="ov-calc-modal-kv">
+                                        <div class="ov-calc-modal-cell"><span>Allowed Capacity</span><strong>${fmtExactEU(preEval.capacity.euCap)} EU (${preEval.capacity.killsCap} kills)</strong></div>
+                                        <div class="ov-calc-modal-cell"><span>Submitted Load</span><strong>${fmtExactEU(preEval.submittedEU)} EU (${fmtEquivKills(preEval.submittedEquivKills)} equiv.)</strong></div>
+                                        <div class="ov-calc-modal-cell"><span>Excess Essence</span><strong>${fmtExactEU(preEval.excessEU)} EU</strong></div>
+                                        <div class="ov-calc-modal-cell"><span>Excess Equiv. Kills</span><strong>${fmtEquivKills(preEval.excessEquivKills)}</strong></div>
+                                    </div>
+                                    <div style="font-size:0.86em;color:#cbbca5;margin:6px 0;">
+                                        <strong>Submitted kills:</strong> ${formatKillLogInline(preEval.submittedKills.log)}
+                                    </div>
+                                    <div class="ov-calc-modal-warn">
+                                        <strong>Core Overflow Warning:</strong> Ignoring the daily absorption limit bypasses this Corebearer\u2019s safe assimilation limit and can cause Core Overflow.
+                                    </div>
+                                `,
+                                actions: [
+                                    {
+                                        id: 'ignore',
+                                        cls: 'is-danger',
+                                        label: 'A. Ignore Limit',
+                                        sub: 'Process ALL submitted essence & record ALL kills (bypasses safe limit \u2014 Core Overflow risk).'
+                                    },
+                                    {
+                                        id: 'trim',
+                                        cls: 'is-warn',
+                                        label: 'B. Correct \u2014 Remove Excess Kills',
+                                        sub: trimSub
+                                    },
+                                    {
+                                        id: 'respect',
+                                        cls: 'is-safe',
+                                        label: 'C. Respect Limit \u2014 Preserve Kill Counts',
+                                        sub: `Credit ${fmtExactEU(preEval.capacity.euCap)} EU only, discard ${fmtExactEU(preEval.excessEU)} EU excess, keep all ${preEval.submittedKills.total.toLocaleString()} kills.`
+                                    },
+                                    { id: null, cls: 'is-cancel', label: 'Cancel (Make No Changes)' }
+                                ]
+                            });
+
+                            if (!limitRes.actionId) {
+                                restoreBtn();
+                                return;
+                            }
+                            chosenDailyPolicy = limitRes.actionId;
+                        }
+                    }
+
+                    const postDailyEval = evaluateEssenceBatch({
+                        rank: p.rank,
+                        currentEU,
+                        breakthroughTarget: targetEU,
+                        corePotential: p.core_potential,
+                        entries: inputInfo.entries,
+                        dailyPolicy: chosenDailyPolicy
+                    });
+
+                    // Guard Option B when the very first kill exceeds daily capacity
+                    if (chosenDailyPolicy === 'trim' && postDailyEval.effectiveKills.total === 0) {
+                        showCalcMsg('First queued kill alone exceeds daily capacity \u2014 no kills were processed. Choose Ignore Limit or Respect Limit instead.', 'error');
+                        restoreBtn();
+                        return;
+                    }
+
+                    // Step 2: Rank advancement confirmation (only full biological ranks)
+                    if (postDailyEval.willAdvance) {
+                        if (calcState.skipRankPopup) {
+                            preserveKillsOnAdvance = true;
+                        } else {
+                            const usedInfo = postDailyEval.breakthroughKillsBreakdown;
+                            const skippedNote = postDailyEval.skippedPseudoRanks.length > 0
+                                ? `<div class="ov-calc-modal-note">Pseudo-rank(s) skipped: <strong>${escCalcHtml(postDailyEval.skippedPseudoRanks.join(', '))}</strong>. Advancing directly to the next full biological rank.</div>`
+                                : '';
+                            const dailyNote = chosenDailyPolicy === 'respect' && postDailyEval.discardedDailyEU > 0
+                                ? `<div class="ov-calc-modal-note">Daily limit applied: <strong>${fmtExactEU(postDailyEval.discardedDailyEU)} EU</strong> discarded above safe capacity; kill counts preserved.</div>`
+                                : (chosenDailyPolicy === 'trim' && postDailyEval.removedDailyKills.total > 0
+                                    ? `<div class="ov-calc-modal-note">Daily limit trim applied: removed <strong>${formatKillLogInline(postDailyEval.removedDailyKills.log)}</strong> from the end.</div>`
+                                    : '');
+
+                            const renderKillsRecordedHtml = (preserve) => {
+                                const targetLog = preserve ? postDailyEval.effectiveKills : usedInfo.usedKills;
+                                const note = preserve
+                                    ? 'All submitted kills from this accepted batch will be recorded.'
+                                    : `Only kills used to cross threshold (incl. crossing kill): ${targetLog.total.toLocaleString()} of ${postDailyEval.effectiveKills.total.toLocaleString()}.`;
+                                return `<strong>Kills to record (${targetLog.total.toLocaleString()}):</strong> ${formatKillLogInline(targetLog.log)}<br><span style="color:#a7967d;font-size:0.86em;">${escCalcHtml(note)}</span>`;
+                            };
+
+                            const advRes = await showCalcConfirmModal({
+                                title: 'Confirm Rank Advancement',
+                                accentColor: '#f59e0b',
+                                bodyHTML: `
+                                    <div class="ov-calc-modal-kv">
+                                        <div class="ov-calc-modal-cell"><span>Current Rank</span><strong>${escCalcHtml(postDailyEval.startRankData.rank)}</strong></div>
+                                        <div class="ov-calc-modal-cell"><span>Next Full Rank</span><strong>${escCalcHtml(postDailyEval.nextFullRank.rank)}</strong></div>
+                                        <div class="ov-calc-modal-cell"><span>EU Required</span><strong>${fmtExactEU(postDailyEval.targetEU)} EU</strong></div>
+                                        <div class="ov-calc-modal-cell"><span>EU Acquired</span><strong>${fmtExactEU(postDailyEval.totalAfterEU)} EU</strong></div>
+                                        <div class="ov-calc-modal-cell" style="grid-column:1 / -1;"><span>Excess EU Discarded (no carryover)</span><strong>${fmtExactEU(postDailyEval.excessBreakthroughEU)} EU</strong></div>
+                                    </div>
+                                    ${skippedNote}
+                                    ${dailyNote}
+                                    <div id="ov-calc-adv-kills" style="font-size:0.86em;color:#e5dccd;margin-top:8px;padding:7px 8px;background:rgba(255,255,255,0.03);border:1px solid #2b2012;">
+                                        ${renderKillsRecordedHtml(true)}
+                                    </div>
+                                `,
+                                checkbox: {
+                                    label: 'Preserve Kill Counts',
+                                    hint: 'When off, records only the kills actually used to reach the breakthrough (including the kill that crosses the threshold). Historical kills are never deleted.',
+                                    checked: true,
+                                    onChange: (isChecked, bodyEl) => {
+                                        const box = bodyEl.querySelector('#ov-calc-adv-kills');
+                                        if (box) box.innerHTML = renderKillsRecordedHtml(isChecked);
+                                    }
+                                },
+                                actions: [
+                                    { id: 'confirm', cls: 'is-primary', label: `Advance to ${postDailyEval.nextFullRank.rank}` },
+                                    { id: null, cls: 'is-cancel', label: 'Cancel (Make No Changes)' }
+                                ]
+                            });
+
+                            if (advRes.actionId !== 'confirm') {
+                                restoreBtn();
+                                return;
+                            }
+                            preserveKillsOnAdvance = Boolean(advRes.checked);
+                        }
+                    }
+                }
+
+                // Commit in ONE controlled processFrontMatter update
+                calcBtn.textContent = 'SYNCING PROTOCOLS...';
+                calcBtn.disabled = true;
+                const preState = captureDetailOpenState();
+                window.ovSkipScrollRestore = true;
+                // Set the flag BEFORE processFrontMatter to block auto-refresh
+                window.ovRenderInFlight = true;
+
+                // v7.2: Capture computed values to update local state immediately.
+                // Bypasses Dataview cache latency that caused stale re-renders.
+                const updates = {};
+                let abortedTrimEmpty = false;
+
+                await app.fileManager.processFrontMatter(
+                    app.vault.getAbstractFileByPath(filePath),
+                    fm => {
+                        let needsVitalsRecalc = false;
+                        let currentRankData = RANKS.find(r => r.rank === normalizeRank(fm.rank)) || RANKS[0];
+
+                        if (isLegacyEmptyBackfill) {
+                            needsVitalsRecalc = true;
+                            const rIdx = RANKS.findIndex(r => r.rank === normalizeRank(fm.rank));
+                            if (rIdx > 0) {
+                                const autoKills = {};
+                                let totalAutoKills = 0;
+                                for (let i = 0; i < rIdx; i++) {
+                                    if (RANKS[i].euRequired > 0) {
+                                        const killsReq = Math.ceil(RANKS[i].euRequired / RANKS[i].euPerKill);
+                                        autoKills[RANKS[i].rank] = killsReq;
+                                        totalAutoKills += killsReq;
+                                    }
+                                }
+                                if (Object.keys(autoKills).length > 0) {
+                                    fm.kill_log = autoKills;
+                                    fm.kills = totalAutoKills;
                                 }
                             }
-                            if (Object.keys(autoKills).length > 0) {
-                                fm.kill_log = autoKills;
-                                fm.kills = totalAutoKills;
+                        } else {
+                            // Re-run shared evaluator against latest frontmatter values
+                            const fmEval = evaluateEssenceBatch({
+                                rank: fm.rank,
+                                currentEU: fm.current_energy_units || 0,
+                                breakthroughTarget: fm.breakthrough_target || 0,
+                                corePotential: fm.core_potential,
+                                entries: inputInfo.entries,
+                                dailyPolicy: chosenDailyPolicy
+                            });
+
+                            if (chosenDailyPolicy === 'trim' && fmEval.effectiveKills.total === 0) {
+                                abortedTrimEmpty = true;
+                                return;
+                            }
+
+                            const killsToRecord = (fmEval.willAdvance && !preserveKillsOnAdvance && fmEval.breakthroughKillsBreakdown)
+                                ? fmEval.breakthroughKillsBreakdown.usedKills
+                                : fmEval.effectiveKills;
+
+                            // Preserve ALL historical kill counts — append only
+                            const existingLog = (fm.kill_log && typeof fm.kill_log === 'object') ? { ...fm.kill_log } : {};
+                            const baseKills = (typeof fm.kills === 'number' && Number.isFinite(fm.kills))
+                                ? fm.kills
+                                : Object.values(existingLog).reduce((sum, c) => sum + (Number(c) || 0), 0);
+                            for (const [kRank, kCount] of Object.entries(killsToRecord.log)) {
+                                if (kCount > 0) existingLog[kRank] = (existingLog[kRank] || 0) + kCount;
+                            }
+                            fm.kill_log = existingLog;
+                            fm.kills = baseKills + killsToRecord.total;
+
+                            if (fmEval.willAdvance) {
+                                // Single full biological rank advance only; discard excess EU
+                                const nextRankObj = RANKS[fmEval.nextFullIdx];
+                                fm.rank = nextRankObj.rank;
+                                fm.current_energy_units = 0;
+                                fm.breakthrough_target = nextRankObj.euRequired;
+                                currentRankData = nextRankObj;
+                                needsVitalsRecalc = true;
+                            } else {
+                                // Keep existing rank (never silently downgrade if above ceiling)
+                                fm.rank = fmEval.startRankData.rank;
+                                if (fmEval.blockedByCeiling || fmEval.isAtMaxRank) {
+                                    fm.current_energy_units = fmEval.targetEU > 0
+                                        ? Math.min(fmEval.totalAfterEU, fmEval.targetEU)
+                                        : fmEval.totalAfterEU;
+                                } else {
+                                    fm.current_energy_units = fmEval.totalAfterEU;
+                                }
+                                fm.breakthrough_target = fmEval.targetEU;
+                                currentRankData = fmEval.startRankData;
                             }
                         }
-                    } else {
-                        const targetRankData = RANKS.find(r=>r.rank===selRank);
-                        fm.kills = (fm.kills || 0) + count;
-                        if (!fm.kill_log) fm.kill_log = {};
-                        fm.kill_log[selRank] = (fm.kill_log[selRank] || 0) + count;
 
-                        let cEU = (fm.current_energy_units || 0);
-                        let rIdx = RANKS.findIndex(r=>r.rank===normalizeRank(fm.rank));
-                        let tIdx = RANKS.findIndex(r=>r.rank===selRank);
-
-                        for (let i = 0; i < count; i++) {
-                            let diff = tIdx - rIdx;
-                            let mult = 1.0;
-                            if (diff <= -2) mult = 0.1;
-                            else if (diff === -1) mult = 0.3;
-                            else if (diff === 0) mult = 1.0;
-                            else if (diff === 1) mult = 4.0;
-                            else if (diff >= 2) mult = 10.0;
-
-                            cEU += (targetRankData.euPerKill * mult);
-
-                            while (rIdx >= 0 && rIdx < RANKS.length - 1) {
-                                const rData = RANKS[rIdx];
-                                if (rData.euRequired > 0 && cEU >= rData.euRequired) {
-                                    cEU -= rData.euRequired; 
-                                    rIdx++; 
-                                    needsVitalsRecalc = true;
-                                    while (rIdx < RANKS.length - 1 && RANKS[rIdx].rank.endsWith('\u2212')) rIdx++;
-                                } else break;
-                            }
+                        if (needsVitalsRecalc) {
+                            const newVitals = calculateVitals(currentRankData.val, fm.core_reach);
+                            if (newVitals) fm.vitals = newVitals;
                         }
 
-                        fm.rank = RANKS[rIdx].rank;
-                        fm.current_energy_units = cEU;
-                        fm.breakthrough_target = RANKS[rIdx].euRequired;
-                        currentRankData = RANKS[rIdx];
+                        // Capture all final values for immediate UI update (v7.2)
+                        updates.rank = fm.rank;
+                        updates.current_energy_units = fm.current_energy_units;
+                        updates.breakthrough_target = fm.breakthrough_target;
+                        updates.kills = fm.kills;
+                        updates.kill_log = fm.kill_log ? { ...fm.kill_log } : {};
+                        if (fm.vitals) updates.vitals = { ...fm.vitals };
                     }
-                    if (needsVitalsRecalc) {
-                        const newVitals = calculateVitals(currentRankData.val, fm.core_reach);
-                        if (newVitals) fm.vitals = newVitals;
-                    }
+                );
 
-                    // Capture all final values for immediate UI update (v7.2)
-                    updates.rank = fm.rank;
-                    updates.current_energy_units = fm.current_energy_units;
-                    updates.breakthrough_target = fm.breakthrough_target;
-                    updates.kills = fm.kills;
-                    updates.kill_log = fm.kill_log ? {...fm.kill_log} : {};
-                    if (fm.vitals) updates.vitals = {...fm.vitals};
+                if (abortedTrimEmpty) {
+                    window.ovRenderInFlight = false;
+                    window.ovSkipScrollRestore = false;
+                    showCalcMsg('First queued kill alone exceeds daily capacity \u2014 no changes were saved.', 'error');
+                    restoreBtn();
+                    return;
                 }
-            );
 
-            // CRITICAL v7.2: Update local page object with confirmed values.
-            // Prevents stale Dataview cache from corrupting overlay display.
-            Object.assign(p, updates);
+                // Clear queue & draft ONLY after successful save
+                calcState.queue = [];
+                calcState.draftRank = '';
+                calcState.draftQty = '';
 
-            await reRenderKeepState(p, preState);
-            if (listItem) updateListItem(listItem, p.rank);
+                // CRITICAL v7.2: Update local page object with confirmed values.
+                // Prevents stale Dataview cache from corrupting overlay display.
+                Object.assign(p, updates);
+
+                await reRenderKeepState(p, preState);
+                if (listItem) updateListItem(listItem, p.rank);
+                calcState.isProcessing = false;
+            } catch (err) {
+                console.error('Essence Calculator processing error:', err);
+                window.ovRenderInFlight = false;
+                window.ovSkipScrollRestore = false;
+                showCalcMsg('Failed to save changes. Pending queue was preserved. Check console for details.', 'error');
+                restoreBtn();
+            }
         });
     }
 
