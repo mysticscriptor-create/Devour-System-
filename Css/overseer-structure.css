@@ -712,29 +712,46 @@
     touch-action: manipulation;
 }
 
-/* Entry row & Add button */
+/* Entry row & side-by-side Add / Process Energy action row */
 .ov-calc-entry-row {
     display: flex;
     gap: 6px;
     align-items: stretch;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     margin-bottom: 6px;
 }
 .ov-calc-entry-row .ov-dd {
-    flex: 1 1 165px;
+    flex: 1 1 0;
     min-width: 0;
 }
 .ov-calc-entry-row input[type="number"] {
-    flex: 0 0 78px;
+    flex: 0 0 84px;
     min-width: 64px;
     padding: 7px 8px;
     box-sizing: border-box;
 }
+.ov-calc-action-row {
+    display: flex;
+    gap: 6px;
+    align-items: stretch;
+    margin: 0 0 8px;
+}
 .ov-calc-add-btn {
     flex: 0 0 auto;
-    padding: 7px 14px;
+    padding: 8px 14px;
     cursor: pointer;
-    min-height: 34px;
+    min-height: 40px;
+    min-width: 72px;
+    margin: 0;
+    touch-action: manipulation;
+}
+.ov-calc-action-row .ov-btn {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    min-height: 40px;
+    padding: 8px 12px;
+    margin: 0;
     touch-action: manipulation;
 }
 
@@ -749,9 +766,30 @@
 
 /* Live progression preview */
 .ov-calc-preview {
-    margin-top: 10px;
+    margin: 0 0 10px;
     padding: 10px;
     overflow-x: hidden;
+}
+.ov-calc-span-full {
+    grid-column: 1 / -1;
+}
+.ov-calc-next-req {
+    margin-bottom: 6px;
+    padding: 7px 9px;
+}
+.ov-calc-next-req-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    align-items: baseline;
+    margin-top: 3px;
+}
+.ov-calc-next-req-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px;
+    min-width: 0;
 }
 .ov-calc-preview-hdr {
     display: flex;
@@ -944,19 +982,14 @@
     padding: 8px 10px;
 }
 
-/* Narrow mobile adjustments */
+/* Narrow mobile adjustments (keep preview grid 2-col on standard 360-412dp phones) */
 @media (max-width: 420px) {
-    .ov-calc-grid,
     .ov-calc-alert-grid,
     .ov-calc-modal-kv {
         grid-template-columns: 1fr;
     }
     .ov-calc-entry-row input[type="number"] {
-        flex: 1 1 80px;
-    }
-    .ov-calc-add-btn {
-        flex: 1 1 80px;
-        min-height: 40px;
+        flex: 0 0 76px;
     }
     .ov-calc-queue-rm {
         min-width: 34px;
@@ -964,5 +997,13 @@
     }
     .ov-calc-mbtn {
         min-height: 44px;
+    }
+}
+@media (max-width: 310px) {
+    .ov-calc-grid {
+        grid-template-columns: 1fr;
+    }
+    .ov-calc-action-row {
+        flex-direction: column;
     }
 }

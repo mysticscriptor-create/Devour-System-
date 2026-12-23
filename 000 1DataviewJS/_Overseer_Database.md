@@ -944,8 +944,6 @@ const allReaches = [...new Set(pages.map(p=>p.reach.replace(STRIP_HTML, '')).fil
 const container = dv.el("div","",{cls:"ov-root"});
 
 function getScroller() {
-    const overlay = document.getElementById('ov-detail-overlay');
-    if (overlay) return overlay;
     let el = container.parentElement;
     while (el && el !== document.body) {
         const style = window.getComputedStyle(el);
@@ -1150,18 +1148,67 @@ detailDiv.className='ov-detail ov-hidden';
 const backBtn=document.createElement('button');
 backBtn.className='ov-back-btn';
 backBtn.innerHTML='\u25C4 TERMINATE UPLINK & RETURN';
-backBtn.addEventListener('click',()=>{
-    window.ovActiveSubjectPath = null;
-    const overlay = document.getElementById('ov-detail-overlay');
-    if (overlay) {
-        body.appendChild(detailDiv);
-        detailDiv.classList.add('ov-hidden');
-        overlay.remove();
-    } else {
-        detailDiv.classList.add('ov-hidden');
+function findListItemByPath(filePath) {
+    if (!filePath) return null;
+    const nodes = itemsWrap.querySelectorAll('.ov-item');
+    for (const el of nodes) {
+        if (el.dataset && el.dataset.path === filePath) return el;
     }
+    return null;
+}
+
+function captureListScroll() {
+    if (listDiv.classList.contains('ov-hidden') || !listDiv.isConnected) return;
+    window.ovListScrollTop = getScroller().scrollTop;
+    window.ovItemsScrollTop = itemsWrap.scrollTop;
+}
+
+function scrollDetailToTop() {
+    const scroller = getScroller();
+    if (!scroller) return;
+    if (scroller !== document.documentElement) {
+        const sRect = scroller.getBoundingClientRect();
+        const dRect = detailDiv.getBoundingClientRect();
+        scroller.scrollTop = Math.max(0, scroller.scrollTop + (dRect.top - sRect.top) - 10);
+    } else {
+        scroller.scrollTop = 0;
+    }
+}
+
+function returnToList() {
+    window.ovActiveSubjectPath = null;
+    detailDiv.classList.add('ov-hidden');
+    listDiv.classList.remove('ov-hidden');
     container.querySelectorAll('.ov-item').forEach(i=>i.classList.remove('active'));
-});
+    const restoreScroll = () => {
+        if (typeof window.ovItemsScrollTop === 'number') {
+            itemsWrap.scrollTop = window.ovItemsScrollTop;
+        }
+        if (typeof window.ovListScrollTop === 'number') {
+            getScroller().scrollTop = window.ovListScrollTop;
+        }
+    };
+    restoreScroll();
+    requestAnimationFrame(restoreScroll);
+}
+
+function openSubjectInPage(pData, listItem) {
+    if (!pData || !pData.page) return;
+    const targetPath = pData.page.file.path;
+    const targetItem = listItem || findListItemByPath(targetPath);
+    captureListScroll();
+    window.ovActiveSubjectPath = targetPath;
+    window.ovScrollPosition = 0;
+    container.querySelectorAll('.ov-item').forEach(i=>i.classList.remove('active'));
+    if (targetItem) targetItem.classList.add('active');
+    listDiv.classList.add('ov-hidden');
+    detailDiv.classList.remove('ov-hidden');
+    return renderDetail(pData.page, targetItem).then(() => {
+        scrollDetailToTop();
+    });
+}
+
+backBtn.addEventListener('click', returnToList);
 detailDiv.appendChild(backBtn);
 
 const detailContent=document.createElement('div');
@@ -1276,6 +1323,7 @@ function renderList() {
 
         const item=document.createElement('div');
         item.className='ov-item';
+        item.dataset.path=pData.page.file.path;
         item.style.borderLeftColor=tColor;
         item.style.boxShadow=`inset 3px 0 12px ${tColor}18`;
 
@@ -1323,24 +1371,7 @@ function renderList() {
         }
 
         item.addEventListener('click',()=>{
-            window.ovActiveSubjectPath = pData.page.file.path;
-            window.ovScrollPosition = 0;
-            
-            container.querySelectorAll('.ov-item').forEach(i=>i.classList.remove('active'));
-            item.classList.add('active');
-            
-            const overlay = document.createElement('div');
-            overlay.className = 'ov-detail-overlay ov-root';
-            overlay.id = 'ov-detail-overlay';
-            overlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:9999;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;-ms-overflow-style:none;box-sizing:border-box !important;';
-            
-            detailDiv.classList.remove('ov-hidden');
-            overlay.appendChild(detailDiv);
-            document.body.appendChild(overlay);
-            
-            renderDetail(pData.page,item).then(() => {
-                overlay.scrollTop = 0;
-            });
+            openSubjectInPage(pData, item);
         });
         fragment.appendChild(item);
     });
@@ -1607,15 +1638,17 @@ async function renderDetail(p, listItem) {
         </div>
         <div class="ov-calc" id="calc-${cleanId}">
             <div class="ov-calc-title">\u26a0 INITIATE MANUAL CORE SYNC</div>
+            <div class="ov-calc-preview" id="calc-preview-${cleanId}"></div>
             <div class="ov-calc-queue" id="calc-queue-${cleanId}" style="display:none;"></div>
             <div class="ov-calc-entry-row">
                 <div id="calc-rank-${cleanId}" class="ov-dd-placeholder"></div>
                 <input type="number" id="calc-count-${cleanId}" placeholder="QTY" min="1" step="1" inputmode="numeric">
+            </div>
+            <div class="ov-calc-action-row">
                 <button type="button" class="ov-calc-add-btn" id="calc-add-${cleanId}">Add</button>
+                <button class="ov-btn" id="calc-btn-${cleanId}">PROCESS ENERGY</button>
             </div>
             <div class="ov-calc-msg" id="calc-msg-${cleanId}"></div>
-            <button class="ov-btn" id="calc-btn-${cleanId}">PROCESS ENERGY</button>
-            <div class="ov-calc-preview" id="calc-preview-${cleanId}"></div>
             <div class="ov-calc-settings" id="calc-settings-${cleanId}">
                 <label class="ov-calc-toggle-row">
                     <input type="checkbox" id="calc-skip-rank-${cleanId}">
@@ -2214,7 +2247,6 @@ async function renderDetail(p, listItem) {
             ? `${escCalcHtml(ev.potInfo.potential.name)} (cap ${escCalcHtml(ev.potInfo.potential.maxRankTier)})`
             : (ev.potInfo.raw ? `${escCalcHtml(ev.potInfo.raw)} (unrecognized)` : 'Not set');
 
-        const reqText = ev.targetEU > 0 ? `${fmtNum(ev.targetEU)} EU` : 'No target';
         const remBeforeText = ev.targetEU > 0 ? `${fmtNum(ev.remainingBeforeEU)} EU` : '\u2014';
 
         let sameRankNeededText = '\u2014';
@@ -2259,18 +2291,16 @@ async function renderDetail(p, listItem) {
                 : 'Exact breakthrough requirement met';
         }
 
-        const capText = `${ev.capacity.killsCap.toLocaleString()} same-rank equiv. kills / ${fmtNum(ev.capacity.euCap)} EU`;
-        const capSub = `Daily limit: tier base ${ev.capacity.baseLimit} \u00d7 ${ev.capacity.mult}\u00d7 potential (${fmtNum(ev.capacity.sameRankYield)} EU/kill)`;
-        const equivText = `${fmtEquivKills(ev.submittedEquivKills)} equiv. kills`;
-        const equivSub = ev.submittedEU > 0
-            ? `${fmtNum(ev.submittedEU)} EU relative to ${escCalcHtml(ev.startRankData.rank)} yield`
-            : `Relative to ${escCalcHtml(ev.startRankData.rank)} (${fmtNum(ev.capacity.sameRankYield)} EU/kill)`;
+        const capText = `${ev.capacity.killsCap.toLocaleString()} equiv. / ${fmtNum(ev.capacity.euCap)} EU`;
+        const capSub = `Daily limit: base ${ev.capacity.baseLimit} \u00d7 ${ev.capacity.mult}\u00d7 (${fmtNum(ev.capacity.sameRankYield)} EU/kill)`;
+        const equivText = `${fmtEquivKills(ev.submittedEquivKills)} equiv.`;
+        const equivSub = `vs ${escCalcHtml(ev.startRankData.rank)} daily cap`;
 
         const runsText = ev.targetEU > 0 ? `${ev.runsNeeded.toLocaleString()} ${ev.runsNeeded === 1 ? 'run' : 'runs'}` : '\u2014';
         const runsSub = ev.targetEU > 0
             ? (ev.validEntries.length > 0 && !ev.reachesBreakthrough
-                ? `After batch: ${ev.projectedRunsNeeded.toLocaleString()} est. run(s) left (assuming each run fills daily cap)`
-                : `Est. assuming each run fills daily cap (${ev.capacity.killsCap.toLocaleString()} same-rank equiv. kills)`)
+                ? `${ev.projectedRunsNeeded.toLocaleString()} left after batch (full daily cap/run)`
+                : `Assumes full daily cap/run`)
             : 'No target set';
 
         const timeText = ev.targetEU > 0
@@ -2325,59 +2355,57 @@ async function renderDetail(p, listItem) {
             </div>`;
         }
 
+        const isOutcomeFullWidth = Boolean(ev.blockedByCeiling || (ev.isAtMaxRank && ev.reachesBreakthrough) || ev.willAdvance);
+        const spanCls = isOutcomeFullWidth ? ' ov-calc-span-full' : '';
+
         calcPreviewEl.innerHTML = `
             <div class="ov-calc-preview-hdr">
                 <span>Live Progression Preview</span>
-                <span>${escCalcHtml(ev.startRankData.rank)} \u2022 ${potLabel}</span>
+                <span>${potLabel}</span>
+            </div>
+            <div class="ov-calc-stat ov-calc-next-req">
+                <div class="ov-calc-stat-lbl">Next Rank Requirement</div>
+                <div class="ov-calc-next-req-row">
+                    <div class="ov-calc-next-req-item">
+                        <span class="ov-calc-next-req-lbl">EU Needed:</span>
+                        <strong class="ov-calc-next-req-val">${remBeforeText}</strong>
+                    </div>
+                    <div class="ov-calc-next-req-item">
+                        <span class="ov-calc-next-req-lbl">Same-Rank Kills Needed:</span>
+                        <strong class="ov-calc-next-req-val">${sameRankNeededText}</strong>
+                    </div>
+                </div>
             </div>
             <div class="ov-calc-grid">
                 <div class="ov-calc-stat">
-                    <div class="ov-calc-stat-lbl">Current Rank</div>
-                    <div class="ov-calc-stat-val" style="color:${TIER_COLOR[ev.startRankData.tier] || '#fff'}">${escCalcHtml(ev.startRankData.rank)}</div>
-                    <div class="ov-calc-stat-sub">${ev.nextFullRank ? `Next full: ${escCalcHtml(ev.nextFullRank.rank)}` : 'No higher rank'}</div>
-                </div>
-                <div class="ov-calc-stat">
-                    <div class="ov-calc-stat-lbl">Current / Required EU</div>
-                    <div class="ov-calc-stat-val">${fmtNum(ev.baseCurrentEU)} / ${reqText}</div>
-                    <div class="ov-calc-stat-sub">Remaining needed: ${remBeforeText}</div>
-                </div>
-                <div class="ov-calc-stat">
-                    <div class="ov-calc-stat-lbl">Same-Rank Kills Needed</div>
-                    <div class="ov-calc-stat-val">${sameRankNeededText}</div>
-                    <div class="ov-calc-stat-sub">Default yield: ${fmtNum(ev.capacity.sameRankYield)} EU/kill</div>
-                </div>
-                <div class="ov-calc-stat">
-                    <div class="ov-calc-stat-lbl">Selected + Pending EU</div>
+                    <div class="ov-calc-stat-lbl">Batch EU</div>
                     <div class="ov-calc-stat-val">+${fmtNum(ev.submittedEU)} EU</div>
                     <div class="ov-calc-stat-sub">${submittedSub}</div>
                 </div>
-                <div class="ov-calc-stat" style="grid-column: 1 / -1;">
-                    <div class="ov-calc-stat-lbl">Projected Remaining After Processing</div>
-                    <div class="ov-calc-stat-val">${projectedText}</div>
-                    <div class="ov-calc-stat-sub">${projectedSub}</div>
-                </div>
-            </div>
-            <div class="ov-calc-sep"></div>
-            <div class="ov-calc-grid">
                 <div class="ov-calc-stat">
-                    <div class="ov-calc-stat-lbl">Daily Absorption Capacity</div>
-                    <div class="ov-calc-stat-val">${capText}</div>
-                    <div class="ov-calc-stat-sub">${capSub}</div>
-                </div>
-                <div class="ov-calc-stat">
-                    <div class="ov-calc-stat-lbl">Batch Load (Equiv. Kills)</div>
+                    <div class="ov-calc-stat-lbl">Batch Load</div>
                     <div class="ov-calc-stat-val">${equivText}</div>
                     <div class="ov-calc-stat-sub">${equivSub}</div>
                 </div>
                 <div class="ov-calc-stat">
-                    <div class="ov-calc-stat-lbl">Est. Dungeon Runs</div>
+                    <div class="ov-calc-stat-lbl">Daily Capacity</div>
+                    <div class="ov-calc-stat-val">${capText}</div>
+                    <div class="ov-calc-stat-sub">${capSub}</div>
+                </div>
+                <div class="ov-calc-stat">
+                    <div class="ov-calc-stat-lbl">Est. Runs</div>
                     <div class="ov-calc-stat-val">${runsText}</div>
                     <div class="ov-calc-stat-sub">${runsSub}</div>
                 </div>
-                <div class="ov-calc-stat">
-                    <div class="ov-calc-stat-lbl">Est. Calendar Time</div>
+                <div class="ov-calc-stat${spanCls}">
+                    <div class="ov-calc-stat-lbl">Est. Time</div>
                     <div class="ov-calc-stat-val">${timeText}</div>
                     <div class="ov-calc-stat-sub">${timeSub}</div>
+                </div>
+                <div class="ov-calc-stat${spanCls}">
+                    <div class="ov-calc-stat-lbl">Projected Left</div>
+                    <div class="ov-calc-stat-val">${projectedText}</div>
+                    <div class="ov-calc-stat-sub">${projectedSub}</div>
                 </div>
             </div>
             ${alertsHtml}
@@ -2796,7 +2824,8 @@ async function renderDetail(p, listItem) {
                 Object.assign(p, updates);
 
                 await reRenderKeepState(p, preState);
-                if (listItem) updateListItem(listItem, p.rank);
+                const calcLi = listItem || findListItemByPath(filePath);
+                if (calcLi) updateListItem(calcLi, p.rank);
                 calcState.isProcessing = false;
             } catch (err) {
                 console.error('Essence Calculator processing error:', err);
@@ -2987,7 +3016,8 @@ async function renderDetail(p, listItem) {
             p.retired_at = newRetired;
 
             await reRenderKeepState(p, preState);
-            if (listItem) updateListItem(listItem, newRank);
+            const editLi = listItem || findListItemByPath(filePath);
+            if (editLi) updateListItem(editLi, newRank);
         });
         
         // COPY BUTTON LOGIC
@@ -3035,18 +3065,13 @@ async function renderDetail(p, listItem) {
 if (window.ovActiveSubjectPath && !window.ovRenderInFlight) {
     const activeData = pages.find(p => p.page.file.path === window.ovActiveSubjectPath);
     if (activeData) {
-        // Restore detail view in overlay
-        const overlay = document.getElementById('ov-detail-overlay');
-        if (!overlay) {
-            const newOverlay = document.createElement('div');
-            newOverlay.className = 'ov-detail-overlay ov-root';
-            newOverlay.id = 'ov-detail-overlay';
-            newOverlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:9999;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;-ms-overflow-style:none;box-sizing:border-box !important;';
-            detailDiv.classList.remove('ov-hidden');
-            newOverlay.appendChild(detailDiv);
-            document.body.appendChild(newOverlay);
-        }
-        renderDetail(activeData.page, null).then(() => {
+        // Restore detail view in-page
+        const activeItem = findListItemByPath(window.ovActiveSubjectPath);
+        container.querySelectorAll('.ov-item').forEach(i => i.classList.remove('active'));
+        if (activeItem) activeItem.classList.add('active');
+        listDiv.classList.add('ov-hidden');
+        detailDiv.classList.remove('ov-hidden');
+        renderDetail(activeData.page, activeItem).then(() => {
             const autoScroller = getScroller();
             const skipScroll = window.ovSkipScrollRestore;
             if (!skipScroll && window.ovScrollPosition) {
@@ -3089,24 +3114,8 @@ if (window.ovActiveSubjectPath && !window.ovRenderInFlight) {
 window.ovOpenSubject = function(filePath) {
     const pData = pages.find(p => p.page.file.path === filePath);
     if (!pData) { console.warn("[Overseer] ovOpenSubject: file not found:", filePath); return; }
-    window.ovActiveSubjectPath = filePath;
-    window.ovScrollPosition = 0;
     window.ovSkipScrollRestore = true;
     if (currentMode === 'lmca') switchMode('overseer');
-    const oldOverlay = document.getElementById('ov-detail-overlay');
-    if (oldOverlay) {
-        if (detailDiv.parentElement === oldOverlay) body.appendChild(detailDiv);
-        oldOverlay.remove();
-    }
-    const overlay = document.createElement('div');
-    overlay.className = 'ov-detail-overlay ov-root';
-    overlay.id = 'ov-detail-overlay';
-    overlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:9999;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;-ms-overflow-style:none;box-sizing:border-box !important;';
-    detailDiv.classList.remove('ov-hidden');
-    overlay.appendChild(detailDiv);
-    document.body.appendChild(overlay);
-    renderDetail(pData.page, null).then(() => {
-        overlay.scrollTop = 0;
-    });
+    openSubjectInPage(pData, null);
 };
 ```
