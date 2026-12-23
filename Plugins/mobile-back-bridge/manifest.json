@@ -1,0 +1,9 @@
+{
+  "id": "mobile-back-bridge",
+  "name": "Mobile Back Bridge",
+  "version": "1.0.0",
+  "minAppVersion": "1.11.0",
+  "description": "Lets opted-in DataviewJS notes intercept Android Back navigation via leaf.history.back() to return to their main view without affecting modals, settings, or deep links.",
+  "author": "Custom Vault",
+  "isDesktopOnly": false
+}

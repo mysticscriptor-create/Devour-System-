@@ -1192,6 +1192,21 @@ function returnToList() {
     requestAnimationFrame(restoreScroll);
 }
 
+const ovNotePath = (typeof dv !== 'undefined' && dv.current && dv.current()?.file?.path) || null;
+const ovBackHandle = (window.MobileBackBridge && typeof window.MobileBackBridge.register === 'function')
+    ? window.MobileBackBridge.register({
+        ownerId: 'overseer',
+        notePath: ovNotePath,
+        containerEl: container,
+        priority: 10,
+        isActive: () => detailDiv.isConnected && !detailDiv.classList.contains('ov-hidden'),
+        onBack: () => {
+            returnToList();
+            return true;
+        }
+    })
+    : null;
+
 function openSubjectInPage(pData, listItem) {
     if (!pData || !pData.page) return;
     const targetPath = pData.page.file.path;
@@ -1203,6 +1218,9 @@ function openSubjectInPage(pData, listItem) {
     if (targetItem) targetItem.classList.add('active');
     listDiv.classList.add('ov-hidden');
     detailDiv.classList.remove('ov-hidden');
+    if (ovBackHandle && typeof ovBackHandle.markActive === 'function') {
+        ovBackHandle.markActive();
+    }
     return renderDetail(pData.page, targetItem).then(() => {
         scrollDetailToTop();
     });
