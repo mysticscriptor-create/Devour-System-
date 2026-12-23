@@ -455,7 +455,7 @@
     "consumables_lore": "The consumable market among Corebearers collapses sharply at D-rank. Below that threshold — at F and E-rank — healing items provide genuine value: F-rank regeneration is slow enough that a post-run restorative can meaningfully accelerate recovery, and E-rank Corebearers use consumables situationally in high-risk dungeons where speed matters. At D-rank and above, Corebearer physiology renders standard healing items obsolete. Wounds that would hospitalize a civilian close on their own within hours. The consumable trade that once served the Corebearer market has shifted entirely to civilian emergency services, academy students, dungeon support workers, and low-clearance contractors who do not benefit from advanced regeneration. A D-rank Corebearer carrying a healing potion is carrying dead weight."
   },
   "item_price_ranges": {
-    "_note": "Common rarity baseline prices. Rarity multipliers from market.js apply on top of these. AI-generated items should have starting_value within these ranges based on rank and item type. Weapon/armor prices reflect full purchase cost; Corebearers do not replace gear annually — higher-rank gear is built to endure. Use weapon_annual_cost for budgeting (price ÷ durability_years). Consumable fields retained at F/E rank only (civilian and academy market — Corebearer natural regeneration makes consumables non-essential at D-rank and above).",
+    "_note": "Normal commercial-equivalent baseline prices (before any runtime modifiers). AI-generated items must pick starting_value strictly within the applicable rank and primary-category range — without applying rarity, phase, artifact, route, scarcity, flux, shop, gray discount, or black market multipliers. Artifacts are NOT a separate primary category; they keep their actual primary major_cat and set artifact: true, using that primary category's baseline range. Weapon/armor prices reflect full purchase cost; Corebearers do not replace gear annually — higher-rank gear is built to endure. Use weapon_annual_cost for budgeting (price ÷ durability_years). Consumable fields retained at F/E rank only (civilian and academy market — Corebearer natural regeneration makes consumables non-essential at D-rank and above). Established numeric price ranges cover F–S (S is floor-only); SS, SSS, SSS+, and EX have no established numeric baseline ranges.",
     "by_rank": [
       {
         "rank": "F",
@@ -540,7 +540,7 @@
         "notes": "S-rank item minimum confirmed at 10,000,000,000+ ₵. Upper bound effectively unquantifiable. ▣ Core currency range."
       }
     ],
-    "rarity_note": "These are Common (1.0×) baselines. Rarity multipliers (Uncommon 1.5×–2×, Rare 5×–10×, Epic 20×–50×, Legendary 100×+, Mythic 500×+) are applied by the market script at runtime, not baked into starting_value."
+    "rarity_note": "These are normal commercial-equivalent baselines (1.0×). Reconciled to active runtime DEVOUR.utils._PRICE_MODS.RARITY_MOD in 000 1DataviewJS/_WORLD 1.md: Common 1.0×, Uncommon 1.5×, Rare 3.0×, Epic 6.0×, Legendary 15.0×, Unique 40.0×, Mythic 100.0×. Applied by JavaScript at runtime — never baked into starting_value."
   },
   "dungeon_entry_fees": [
     {
@@ -1217,5 +1217,47 @@
       "usd": "$5 Billion+"
     }
   ],
-  "lore": "All transactions in the Primal Expanse are denominated in Credits (₵), the standard unit of exchange across civilian, Dormant, and Corebearer economies alike. One Credit is roughly equivalent to half a standard USD. Academy Points (AP) issued by the LMCA convert at a locked internal rate of 6 ₵ per AP and cannot be traded or transferred outside the academy system. A working Corebearer runs approximately three dungeon operations per week across a 48-week active season — 144 runs per year — forming the baseline from which income, fees, and operational costs are calculated."
+  "lore": "All transactions in the Primal Expanse are denominated in Credits (₵), the standard unit of exchange across civilian, Dormant, and Corebearer economies alike. One Credit is roughly equivalent to half a standard USD. Academy Points (AP) issued by the LMCA convert at a locked internal rate of 6 ₵ per AP and cannot be traded or transferred outside the academy system. A working Corebearer runs approximately three dungeon operations per week across a 48-week active season — 144 runs per year — forming the baseline from which income, fees, and operational costs are calculated.",
+  "pricing_modifiers_reference": {
+    "_note": "Economy Phase 1 reconciled runtime reference matching 000 1DataviewJS/_WORLD 1.md (DEVOUR.utils._PRICE_MODS & calcItemPrice). Informational only — runtime source of truth is _WORLD 1.md.",
+    "baseline_rule": "starting_value is the clean normal commercial-equivalent baseline before any runtime modifiers. Artifacts use their primary major_cat baseline range and set boolean frontmatter artifact: true (never a standalone primary category).",
+    "ROUTE_MUL": {
+      "0": 1,
+      "1": 1.05,
+      "2": 1.12,
+      "3": 1.22,
+      "4": 1.35,
+      "5": 1.55
+    },
+    "ARTIFACT_MOD": 2,
+    "artifact_mod_note": "Universal runtime-only multiplier applied once in calcItemPrice() when item.artifact === true. Must NOT be included in AI generator prompts.",
+    "PHASE_MOD": {
+      "-": 0.8,
+      "": 1,
+      "+": 1.25,
+      "++": 1.5,
+      "+++": 2
+    },
+    "RARITY_MOD": {
+      "Common": 1,
+      "Uncommon": 1.5,
+      "Rare": 3,
+      "Epic": 6,
+      "Legendary": 15,
+      "Unique": 40,
+      "Mythic": 100
+    },
+    "BM_MULT": {
+      "bm-low": 1.3,
+      "bm-mid": 1.6,
+      "bm-high": 2.2,
+      "bm-critical": 3.5,
+      "bm-foreign": 2.8
+    },
+    "BM_CRITICAL_FLOOR": 5000000,
+    "GRAY_DISCOUNT": 0.65,
+    "gray_discount_note": "Unchanged in Economy Phase 1; applied by market/shop display for eligible dual-listed Legal + Gray items.",
+    "species_rarity_audit_note": "Unimplemented in calcItemPrice(): dungeon_yield.species_rarity_modifiers lists Common 1.0 / Uncommon 1.5 / Rare 3.0 / Apex 8.0, while removed legacy prompt text previously listed Apex ×80 / Mythic ×200. Neither is applied at runtime and no runtime rarity change was made in Phase 1.",
+    "unpriced_ranks_note": "Established numeric baseline ranges exist only for F–S (S is floor-only). SS, SSS, SSS+, and EX have no established numeric baseline ranges and must not be invented."
+  }
 }

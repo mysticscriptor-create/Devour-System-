@@ -144,12 +144,13 @@ DEVOUR.utils._CURR_META = {
 };
 
 DEVOUR.utils._PRICE_MODS = {
-  ROUTE_MUL: {0:1.00,1:1.10,2:1.30,3:1.60,4:2.00,5:2.60},
+  ROUTE_MUL: {0:1.00,1:1.05,2:1.12,3:1.22,4:1.35,5:1.55},
   PHASE_MOD: {"-":0.80,"":1.00,"+":1.25,"++":1.50,"+++":2.00},
   RARITY_MOD: {
     "Common":1.0,"Uncommon":1.5,"Rare":3.0,
     "Epic":6.0,"Legendary":15.0,"Unique":40.0,"Mythic":100.0
   },
+  ARTIFACT_MOD: 2.0,
   BM_MULT: {
     "bm-low":1.30,"bm-mid":1.60,"bm-high":2.20,
     "bm-critical":3.50,"bm-foreign":2.80
@@ -407,13 +408,14 @@ DEVOUR.utils.calcItemPrice = function(item, region, ws, shopMod) {
   var rc = DEVOUR.cfg.regions || {};
   var pm = M.PHASE_MOD[item.phase || ""] || 1.0;
   var rar = M.RARITY_MOD[item.rarity || "Common"] || 1.0;
+  var art = item.artifact === true ? M.ARTIFACT_MOD : 1.0;
   var orig = item.origin || "Aethelgard Reach";
   var cost = DEVOUR.utils.getRouteCost(orig, region);
   var rm2 = M.ROUTE_MUL[cost] || 1.0;
   var sc = orig !== region ? ((rc.scarcity && rc.scarcity[orig]) || 1.0) : 1.0;
   var wf = (ws && ws.category_flux && ws.category_flux[item.major_cat]) || 1.0;
   var sm = (shopMod !== undefined && shopMod !== null) ? (1 + shopMod / 100) : 1.0;
-  var p = sv * pm * rar * rm2 * sc * wf * sm;
+  var p = sv * pm * rar * art * rm2 * sc * wf * sm;
   if (item.bm_tier) {
     p *= M.BM_MULT[item.bm_tier] || 1.0;
     p *= (ws && ws.bm_tier_flux && ws.bm_tier_flux[item.bm_tier]) || 1.0;
@@ -640,6 +642,7 @@ DEVOUR.utils.openItemPopup = function(item, opts) {
     }
   }
 
+  var artBadge = item.artifact === true ? ' <span class="badge artifact-badge" style="color:#e07840;border-color:#e0784060;background:#e0784018">Artifact</span>' : '';
   var mkts = [];
   if (item.market_legal) mkts.push('<span class="layer-badge layer-legal">Legal</span>');
   if (item.market_gray)  mkts.push('<span class="layer-badge layer-gray">Gray</span>');
@@ -673,7 +676,7 @@ DEVOUR.utils.openItemPopup = function(item, opts) {
       '<div class="pop-header">' +
         '<div class="pop-header-left">' +
           '<div class="pop-name">' + esc(item.name) + (item.lore_hidden ? ' <span class="hidden-tag">HIDDEN</span>' : '') + '</div>' +
-          '<div class="pop-meta">' + rBadge(item.rank) + ' ' + pBadge(item.phase) + ' ' + rarTag(item.rarity) + ' ' + lyrBadge(layer) + '</div>' +
+          '<div class="pop-meta">' + rBadge(item.rank) + ' ' + pBadge(item.phase) + ' ' + rarTag(item.rarity) + artBadge + ' ' + lyrBadge(layer) + '</div>' +
         '</div>' +
         '<button class="pop-close" id="dv-popup-close" type="button">✕</button>' +
       '</div>' +
@@ -684,6 +687,7 @@ DEVOUR.utils.openItemPopup = function(item, opts) {
           '<div class="pop-detail-row"><span class="pop-detail-label">Category</span><span class="pop-detail-val">' + esc(catLine) + '</span></div>' +
           '<div class="pop-detail-row"><span class="pop-detail-label">Rank</span><span class="pop-detail-val">' + rBadge(item.rank) + (item.phase ? ' ' + pBadge(item.phase) : '') + '</span></div>' +
           '<div class="pop-detail-row"><span class="pop-detail-label">Rarity</span><span class="pop-detail-val">' + rarTag(item.rarity) + '</span></div>' +
+          (item.artifact === true ? '<div class="pop-detail-row"><span class="pop-detail-label">Property</span><span class="pop-detail-val">' + artBadge + '</span></div>' : '') +
           routeRow + commBlock +
         '</div>' +
         '<div class="pop-col">' +

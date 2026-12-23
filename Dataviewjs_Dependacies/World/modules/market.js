@@ -34,10 +34,10 @@ var _DEFAULT_CLR = WORLD_CFG.clearance_level;
 var MAJOR_CATS = [
   "Weapons","Armor","Equipment","Consumables",
   "Supplements","Materials","Crystals","Cores",
-  "Creatures","Artifacts","Information","Services"
+  "Creatures","Information","Services"
 ];
 
-var ROUTE_MUL = {0:1.00,1:1.10,2:1.30,3:1.60,4:2.00,5:2.60};
+var ROUTE_MUL = DEVOUR.utils._PRICE_MODS.ROUTE_MUL;
 
 var PHASE_MOD = {"-":0.80,"":1.00,"+":1.25,"++":1.50,"+++":2.00};
 
@@ -184,11 +184,18 @@ function parsePath(path) {
 function loadItems(showHidden) {
   return dv.pages('"Inventory"').array().map(function(p) {
     var ps = parsePath(p.file.path);
+    var isLegacyArtifactFolder = ps.major === "Artifacts";
+    var explicitMajor = (typeof p.major_cat === "string" && p.major_cat.trim() && p.major_cat.trim() !== "Artifacts")
+      ? p.major_cat.trim()
+      : "";
+    var resolvedMajor = explicitMajor || (isLegacyArtifactFolder ? "Other" : ps.major);
+    var isArtifact = p.artifact === true || (p.artifact === undefined && isLegacyArtifactFolder);
     return {
       name:           p.file.name,
       path:           p.file.path,
-      major_cat:      ps.major,
+      major_cat:      resolvedMajor,
       sub_cat:        p.subcategory || ps.sub,
+      artifact:       isArtifact,
       rank:           p.rank            || "F",
       phase:          p.phase           || "",
       origin:         p.origin          || "Aethelgard Reach",
@@ -326,7 +333,7 @@ function buildCard(item, viewRegion, ws, clrLvl, showUSD, shopMod) {
       '<span class="card-price">' + priceInner + '</span>'
     ) +
     div("card-mid",
-      rankBadge(item.rank) + " " + phaseBadge(item.phase) + " " + rarityTag(item.rarity) + " " + layerBadge(layer)
+      rankBadge(item.rank) + " " + phaseBadge(item.phase) + " " + rarityTag(item.rarity) + (item.artifact === true ? ' <span class="badge artifact-badge" style="color:#e07840;border-color:#e0784060;background:#e0784018">Artifact</span>' : "") + " " + layerBadge(layer)
     ) +
     div("card-bot",
       '<span class="card-origin">&#8857; ' + esc(orig) + '</span>' +
@@ -423,7 +430,7 @@ function filterItems(items, search, rankFilter, catFilter, rarityFilter, subFilt
   return items.filter(function(i) {
     if (search) {
       var q = search.toLowerCase();
-      var fields = [i.name, i.major_cat, i.sub_cat, i.origin, i.rarity, i.description];
+      var fields = [i.name, i.major_cat, i.sub_cat, i.origin, i.rarity, i.description, i.artifact === true ? "artifact" : ""];
       var found = false;
       for (var fi = 0; fi < fields.length; fi++) {
         if ((fields[fi]||"").toLowerCase().indexOf(q) !== -1) { found = true; break; }

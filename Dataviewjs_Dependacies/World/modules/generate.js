@@ -15,7 +15,7 @@ var div = DEVOUR.utils.div;
 // ── CONSTANTS ────────────────────────────────────────────────
 var RANKS      = ["F","E","D","C","B","A","S"];
 var MAJOR_CATS = ["Weapons","Armor","Equipment","Consumables","Supplements",
-                  "Materials","Crystals","Cores","Creatures","Artifacts","Information","Services"];
+                  "Materials","Crystals","Cores","Creatures","Information","Services"];
 var RARITIES   = ["Common","Uncommon","Rare","Epic","Legendary","Unique","Mythic"];
 var PHASES     = ["","−","+","++","+++"];
 var LAYERS     = ["Legal","Gray","Legal + Gray","Black Market"];
@@ -39,6 +39,7 @@ if (!DEVOUR._genState) {
     rank:             "F",
     category:         "Weapons",
     subcategory:      "",
+    artifact:         false,
     rarity:           "",
     phase:            "",
     layer:            "Legal",
@@ -128,28 +129,36 @@ async function buildItemPrompt(opts) {
     parts.push("");
   }
 
-  // 3. Rarity multipliers (always — AI needs to know what baseline to set)
-  parts.push(P.rarity_multipliers);
-  parts.push("");
+  // 3. Baseline pricing rule (no runtime multipliers leaked or applied by AI)
+  if (P.baseline_pricing_rule) {
+    parts.push(P.baseline_pricing_rule);
+    parts.push("");
+  }
 
-  // 4. Rank + category specific pricing (only the selected rank + category)
+  // 4. Rank + primary category baseline price range (only selected rank + category)
   var rankPrices = P.price_ref[opts.rank];
   if (rankPrices && rankPrices[opts.category]) {
-    parts.push("PRICING (" + opts.rank + "-RANK — " + opts.category.toUpperCase() + "):");
+    parts.push("BASELINE STARTING VALUE RANGE (" + opts.rank + "-RANK — " + opts.category.toUpperCase() + "):");
     parts.push(rankPrices[opts.category]);
     parts.push("");
   }
 
-  // 5. Foreign material note — only if origin is a foreign zone
+  // 5. Foreign material note — lore & market eligibility only (no pricing premium)
   var foreignZones = ["Abyssal Convergence","Jade Hegemony","Iron-Sand Sultanate","Glacial Hive"];
   if (opts.region && foreignZones.indexOf(opts.region) !== -1) {
     parts.push(P.foreign_material_note);
     parts.push("");
   }
 
-  // 6. Category context (only selected category)
+  // 6. Category context (only selected primary category)
   if (P.cat_context[opts.category]) {
     parts.push(P.cat_context[opts.category]);
+    parts.push("");
+  }
+
+  // 6b. Artifact generation rules (only when Artifact property is enabled)
+  if (opts.artifact === true && P.artifact_rules) {
+    parts.push(P.artifact_rules);
     parts.push("");
   }
 
@@ -162,7 +171,8 @@ async function buildItemPrompt(opts) {
   // 8. Generation request
   var sel = "ITEM GENERATION REQUEST:\n";
   sel += "Rank: " + opts.rank + "\n";
-  sel += "Category: " + opts.category + "\n";
+  sel += "Primary Category (major_cat): " + opts.category + "\n";
+  sel += "Artifact: " + (opts.artifact === true ? "true" : "false") + "\n";
   sel += "Subcategory: " + (opts.subcategory || "not specified — choose appropriately") + "\n";
   sel += "Rarity: " + (opts.rarity || "not specified — choose appropriately for rank and category") + "\n";
   sel += "Phase: " + (opts.phase || "standard (blank)") + "\n";
@@ -474,7 +484,7 @@ var OPTION_META = {
   "Crystals":    { color:"#7ec8e3", icon:_SVG.crystal   },
   "Cores":       { color:"#d4a843", icon:_SVG.core      },
   "Creatures":   { color:"#6db56d", icon:_SVG.paw       },
-  "Artifacts":   { color:"#e07840", icon:_SVG.artifact  },
+  "Artifact":    { color:"#e07840", icon:_SVG.artifact  },
   "Information": { color:"#a0a0a0", icon:_SVG.scroll    },
   "Services":    { color:"#8aacb0", icon:_SVG.handshake },
   "Bounty":         { color:"#c95a5a", icon:_SVG.target    },
@@ -659,12 +669,15 @@ function render() {
 
   var itemForm = "";
   if (isItem) {
+    if (MAJOR_CATS.indexOf(st.category) === -1) st.category = "Weapons";
     var showBM = st.layer === "Black Market";
     itemForm = '<div class="gen-form" id="gen-item-form">' +
       '<div class="gen-row"><label class="gen-label">Rank</label>' +
         sel("gen-rank", RANKS, st.rank) + '</div>' +
       '<div class="gen-row"><label class="gen-label">Category</label>' +
         sel("gen-cat", MAJOR_CATS, st.category, null, {gridCols: 3}) + '</div>' +
+      '<div class="gen-row"><label class="gen-label">Artifact</label>' +
+        chk("gen-artifact", st.artifact === true, "Mark as Artifact (special capabilities)") + '</div>' +
       '<div class="gen-row"><label class="gen-label">Subcategory</label>' +
         inp("gen-sub", st.subcategory, "e.g. shortsword — optional") + '</div>' +
       '<div class="gen-row"><label class="gen-label">Rarity</label>' +
@@ -769,6 +782,7 @@ function attachEvents() {
     overlaySetters["gen-layer"]  = function(v) { st.layer    = v; render(); };
     overlaySetters["gen-bm"]     = function(v) { st.bmTier   = v; };
     overlaySetters["gen-region"] = function(v) { st.region   = v; };
+    on("gen-artifact", "change", function(e){ st.artifact = !!e.target.checked; });
     on("gen-sub",   "input", function(e){ st.subcategory = e.target.value; });
     on("gen-notes", "input", function(e){ st.notes       = e.target.value; });
   }

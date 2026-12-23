@@ -23,7 +23,7 @@ var CLEARANCE_RANKS = WORLD_CFG.clearance_ranks;
 var MAJOR_CATS = [
   "Weapons","Armor","Equipment","Consumables",
   "Supplements","Materials","Crystals","Cores",
-  "Creatures","Artifacts","Information","Services"
+  "Creatures","Information","Services"
 ];
 
 var GRAY_DISCOUNT = 0.65;
@@ -37,7 +37,7 @@ var BM_MULT = {
   "bm-critical":3.50,"bm-foreign":2.80
 };
 var BM_CRITICAL_FLOOR = 5000000;
-var ROUTE_MUL = {0:1.00,1:1.10,2:1.30,3:1.60,4:2.00,5:2.60};
+var ROUTE_MUL = DEVOUR.utils._PRICE_MODS.ROUTE_MUL;
 
 var RANK_COLORS = {
   "F":"#888","E":"#4aaa4a","D":"#4a8fff","C":"#cc44cc",
@@ -375,7 +375,7 @@ function buildCard(item, shopMod) {
       '<span class="card-price">' + priceInner + '</span>'
     ) +
     div("card-mid",
-      rankBadge(item.rank) + " " + phaseBadge(item.phase) + " " + rarityTag(item.rarity) + " " + layerBadge(layer)
+      rankBadge(item.rank) + " " + phaseBadge(item.phase) + " " + rarityTag(item.rarity) + (item.artifact === true ? ' <span class="badge artifact-badge" style="color:#e07840;border-color:#e0784060;background:#e0784018">Artifact</span>' : "") + " " + layerBadge(layer)
     ) +
     div("card-bot",
       '<span class="card-origin">&#8857; ' + esc(orig) + '</span>' +

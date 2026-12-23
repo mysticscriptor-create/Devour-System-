@@ -64,7 +64,6 @@
       "hide_bm_tiers": [],
       "category_flux": {
         "Crystals": 2.5,
-        "Artifacts": 2,
         "Information": 1.8,
         "Consumables": 1.7,
         "Supplements": 1.6
@@ -108,7 +107,6 @@
         "bm-foreign": 3
       },
       "category_flux": {
-        "Artifacts": 3,
         "Information": 5,
         "Services": 2.5,
         "Crystals": 1.8,
