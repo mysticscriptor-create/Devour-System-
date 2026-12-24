@@ -7,6 +7,115 @@
 const { container, rvMap } = input;
 const CACHE_PATH        = "Dataviewjs_Dependacies/Shared/data/prowess_cache.json";
 const CONFIG_PATH       = "Dataviewjs_Dependacies/Shared/config/prowess_config.json";
+
+const SUPPORTED_PROVIDERS = ['aistudio', 'groq', 'openrouter'];
+
+function getValidModels(cfg, provider) {
+    const raw = cfg?.providers?.[provider]?.models;
+    if (!Array.isArray(raw)) return [];
+    return raw.filter(m => typeof m === 'string' && m.trim().length > 0);
+}
+
+function getValidProviders(cfg) {
+    const providers = cfg?.providers;
+    if (!providers || typeof providers !== 'object') return [];
+    return Object.keys(providers).filter(p =>
+        SUPPORTED_PROVIDERS.includes(p) &&
+        providers[p] && typeof providers[p] === 'object' &&
+        getValidModels(cfg, p).length > 0
+    );
+}
+
+function resolveProviderModel(cfg) {
+    const validProviders = getValidProviders(cfg);
+    if (validProviders.length === 0) {
+        return { provider: '', model: '', models: [], validProviders: [], changed: false };
+    }
+    const provider = validProviders.includes(cfg?.activeProvider) ? cfg.activeProvider : validProviders[0];
+    const models = getValidModels(cfg, provider);
+    const model = models.includes(cfg?.activeModel) ? cfg.activeModel : models[0];
+    const changed = provider !== cfg?.activeProvider || model !== cfg?.activeModel;
+    return { provider, model, models, validProviders, changed };
+}
+
+function enqueueConfigOp(fn) {
+    const scope = (typeof window !== 'undefined' && window) ? window : globalThis;
+    const prev = scope.__devourProwessConfigQueue || Promise.resolve();
+    const run = prev.catch(() => {}).then(fn);
+    scope.__devourProwessConfigQueue = run.catch(() => {});
+    return run;
+}
+
+async function readRawConfig() {
+    if (app.vault?.adapter && await app.vault.adapter.exists(CONFIG_PATH)) {
+        return JSON.parse(await app.vault.adapter.read(CONFIG_PATH));
+    }
+    const f = app.vault?.getAbstractFileByPath?.(CONFIG_PATH);
+    if (f) return JSON.parse(await app.vault.read(f));
+    return null;
+}
+
+async function writeRawConfig(updated) {
+    const content = JSON.stringify(updated, null, 2);
+    if (app.vault?.adapter) {
+        await ensureParentDir(CONFIG_PATH);
+        await app.vault.adapter.write(CONFIG_PATH, content);
+    } else {
+        const f = app.vault?.getAbstractFileByPath?.(CONFIG_PATH);
+        if (!f) throw new Error(`${CONFIG_PATH} not found`);
+        await app.vault.modify(f, content);
+    }
+}
+
+async function loadSharedConfig() {
+    try {
+        return await enqueueConfigOp(() => readRawConfig());
+    } catch (e) {
+        console.error(`Failed to load ${CONFIG_PATH}:`, e);
+        return null;
+    }
+}
+
+function saveSharedSelection(requestedProvider, requestedModel) {
+    return enqueueConfigOp(async () => {
+        const latest = await readRawConfig();
+        if (!latest) return null;
+        const validProviders = getValidProviders(latest);
+        if (validProviders.length === 0) return { cfg: latest, resolved: resolveProviderModel(latest) };
+        const provider = validProviders.includes(requestedProvider)
+            ? requestedProvider
+            : (validProviders.includes(latest.activeProvider) ? latest.activeProvider : validProviders[0]);
+        const models = getValidModels(latest, provider);
+        const model = models.includes(requestedModel)
+            ? requestedModel
+            : (models.includes(latest.activeModel) ? latest.activeModel : models[0]);
+        const changed = latest.activeProvider !== provider || latest.activeModel !== model;
+        const updated = { ...latest, activeProvider: provider, activeModel: model };
+        if (changed) await writeRawConfig(updated);
+        return { cfg: updated, resolved: { provider, model, models, validProviders, changed: false } };
+    });
+}
+
+async function getFreshResolvedConfig() {
+    return enqueueConfigOp(async () => {
+        const cfg = await readRawConfig();
+        if (!cfg) {
+            new Notice("Dataviewjs_Dependacies/Shared/config/prowess_config.json not found.", 6000);
+            return null;
+        }
+        const resolved = resolveProviderModel(cfg);
+        if (!resolved.provider || !resolved.model) {
+            new Notice("No valid AI provider/model configured in prowess_config.json", 6000);
+            return null;
+        }
+        if (resolved.changed) {
+            const updated = { ...cfg, activeProvider: resolved.provider, activeModel: resolved.model };
+            await writeRawConfig(updated);
+            return { cfg: updated, resolved: { ...resolved, changed: false } };
+        }
+        return { cfg, resolved };
+    });
+}
 const BASE_PATH         = "Dataviewjs_Dependacies/Shared/data/prowess_base.json";
 const SPRITE_PATH       = "Dataviewjs_Dependacies/Shared/assets/sprite.svg";
 const SPRITE_JSON_PATH  = "Dataviewjs_Dependacies/Shared/cache/prowess_sprite.json";
@@ -181,10 +290,14 @@ function findBoundsInRank(entries, targetV) {
 // AI GENERATION
 // ─────────────────────────────────────────────────────────────
 
-async function generateSingleMissing(vital, targetRV, bounds, config) {
-    const providerData = config.providers[config.activeProvider];
-    const apiKey = providerData.key;
-    const model = config.activeModel;
+async function generateSingleMissing(vital, targetRV, bounds, snapshot = null) {
+    const fresh = snapshot || await getFreshResolvedConfig();
+    if (!fresh) return null;
+    const config = fresh.cfg;
+    const activeProvider = fresh.resolved.provider;
+    const model = fresh.resolved.model;
+    const providerData = config.providers?.[activeProvider];
+    const apiKey = providerData?.key;
     if (!apiKey || apiKey.includes("YOUR_")) { new Notice("API Key missing in Dataviewjs_Dependacies/Shared/config/prowess_config.json", 6000); return null; }
     const FIELD_RULES = {
         power:      `power.lift       → weight they can lift (kg or tons)\npower.strike     → punch force (kg-f) and velocity (km/h or Mach)\npower.impact     → environmental destruction radius and effect\npower.precision  → calibration of force output; focused control vs collateral risk`,
@@ -194,20 +307,23 @@ async function generateSingleMissing(vital, targetRV, bounds, config) {
     const currentRules = FIELD_RULES[vital] || "No specific field rules provided.";
     const prompt = `WORLD_CONTEXT =\nYou are generating power scaling descriptions for a modern-day dark fantasy web novel.\nThe system measures Corebearers — humans born with energy cores who grow stronger by killing monsters.\nRV (Rank Value) is the vital's numeric power level.\n\nINSTRUCTIONS:\n- Use CONCRETE numbers (kg, km/h, meters, years, ms).\n- Use DARK and VISCERAL tone.\n- SCALE LOGICALLY between the provided Lower and Upper bounds.\n- WRITING REFERENCE: For each field desc, include a short evocative sentence describing how this power feels or looks in action.\n\nFIELD RULES FOR ${vital.toUpperCase()}:\n${currentRules}\n\nYou are generating data ONLY for the vital: ${vital.toUpperCase()} at Target RV: ${targetRV}.\n\nLower Bound: ${bounds.lower ? JSON.stringify(bounds.lower.fields) : "{}"}\nUpper Bound: ${bounds.upper ? JSON.stringify(bounds.upper.fields) : "{}"}\n\nOUTPUT FORMAT: Each field must be an object with three keys:\n  "value": a single representative numeric value (number type, use 0 if not applicable)\n  "unit": the unit string (e.g. "kg", "km/h", "ms", "m", "years", "kg-f", "focus_factor", "precision_factor")\n  "desc": a vivid impactfull description using less words with concrete numbers\n\nExample field: "lift": {"value": 500, "unit": "kg", "desc": "..."}\n\nOutput strictly valid JSON. Format: {"${vital}": {fields}}. Do not include markdown formatting. Return only raw JSON.`;
     let url, headers, body;
-    if (config.activeProvider === 'aistudio') {
+    if (activeProvider === 'aistudio') {
         url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
         headers = { "Content-Type": "application/json" };
         body = JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { response_mime_type: "application/json", temperature: 0.4 } });
-    } else {
-        url = config.activeProvider === 'groq' ? "https://api.groq.com/openai/v1/chat/completions" : "https://openrouter.ai/api/v1/chat/completions";
+    } else if (activeProvider === 'groq' || activeProvider === 'openrouter') {
+        url = activeProvider === 'groq' ? "https://api.groq.com/openai/v1/chat/completions" : "https://openrouter.ai/api/v1/chat/completions";
         headers = { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` };
-        if (config.activeProvider === 'openrouter') { headers["HTTP-Referer"] = "obsidian://app"; headers["X-Title"] = "Prowess Engine"; }
+        if (activeProvider === 'openrouter') { headers["HTTP-Referer"] = "obsidian://app"; headers["X-Title"] = "Prowess Engine"; }
         body = JSON.stringify({ model: model, messages: [{ role: "user", content: prompt }], temperature: 0.4 });
+    } else {
+        new Notice(`Unsupported provider: ${activeProvider}`, 6000);
+        return null;
     }
     try {
         const response = await requestUrl({ url, method: "POST", headers, body });
         let aiText = "";
-        if (config.activeProvider === 'aistudio') { const candidate = response.json.candidates?.[0]; aiText = candidate.content.parts[0].text; }
+        if (activeProvider === 'aistudio') { const candidate = response.json.candidates?.[0]; aiText = candidate.content.parts[0].text; }
         else { aiText = response.json.choices[0].message.content; }
         const jsonMatch = aiText.match(/\{[\s\S]*\}/);
         const cleanedResults = jsonMatch ? jsonMatch[0] : aiText.trim();
@@ -217,10 +333,14 @@ async function generateSingleMissing(vital, targetRV, bounds, config) {
 
 // rank_driven AI generation — vitality, energy, speed_rank, perception_rank.
 // Bounds are pre-filtered to the character's current rank tier only.
-async function generateRankMissing(vital, rank, targetRV, rankBounds, config) {
-    const providerData = config.providers[config.activeProvider];
-    const apiKey = providerData.key;
-    const model = config.activeModel;
+async function generateRankMissing(vital, rank, targetRV, rankBounds, snapshot = null) {
+    const fresh = snapshot || await getFreshResolvedConfig();
+    if (!fresh) return null;
+    const config = fresh.cfg;
+    const activeProvider = fresh.resolved.provider;
+    const model = fresh.resolved.model;
+    const providerData = config.providers?.[activeProvider];
+    const apiKey = providerData?.key;
     if (!apiKey || apiKey.includes("YOUR_")) { new Notice("API Key missing in Dataviewjs_Dependacies/Shared/config/prowess_config.json", 6000); return null; }
 
     const FIELD_RULES = {
@@ -267,20 +387,23 @@ OUTPUT FORMAT: Each field must be an object with three keys:
 Output strictly valid JSON. Format: {"${vital}": {fields}}. No markdown. Raw JSON only.`;
 
     let url, headers, body;
-    if (config.activeProvider === 'aistudio') {
+    if (activeProvider === 'aistudio') {
         url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
         headers = { "Content-Type": "application/json" };
         body = JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { response_mime_type: "application/json", temperature: 0.4 } });
-    } else {
-        url = config.activeProvider === 'groq' ? "https://api.groq.com/openai/v1/chat/completions" : "https://openrouter.ai/api/v1/chat/completions";
+    } else if (activeProvider === 'groq' || activeProvider === 'openrouter') {
+        url = activeProvider === 'groq' ? "https://api.groq.com/openai/v1/chat/completions" : "https://openrouter.ai/api/v1/chat/completions";
         headers = { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` };
-        if (config.activeProvider === 'openrouter') { headers["HTTP-Referer"] = "obsidian://app"; headers["X-Title"] = "Prowess Engine"; }
+        if (activeProvider === 'openrouter') { headers["HTTP-Referer"] = "obsidian://app"; headers["X-Title"] = "Prowess Engine"; }
         body = JSON.stringify({ model, messages: [{ role: "user", content: prompt }], temperature: 0.4 });
+    } else {
+        new Notice(`Unsupported provider: ${activeProvider}`, 6000);
+        return null;
     }
     try {
         const response = await requestUrl({ url, method: "POST", headers, body });
         let aiText = "";
-        if (config.activeProvider === 'aistudio') { const candidate = response.json.candidates?.[0]; aiText = candidate.content.parts[0].text; }
+        if (activeProvider === 'aistudio') { const candidate = response.json.candidates?.[0]; aiText = candidate.content.parts[0].text; }
         else { aiText = response.json.choices[0].message.content; }
         const jsonMatch = aiText.match(/\{[\s\S]*\}/);
         return JSON.parse(jsonMatch ? jsonMatch[0] : aiText.trim());
@@ -979,8 +1102,25 @@ async function renderProwess(container, rvMap) {
     container.innerHTML = '';
     container.style.cssText = 'font-family:var(--font-text);padding:4px 0;will-change:transform;transform:translateZ(0);';
 
-    const config = await loadFile(CONFIG_PATH, null);
-    if (!config) { container.createEl('div', { text: "⚠️ Dataviewjs_Dependacies/Shared/config/prowess_config.json not found." }); return; }
+    let initPair = null;
+    try {
+        initPair = await enqueueConfigOp(async () => {
+            const cfg = await readRawConfig();
+            if (!cfg) return null;
+            const res = resolveProviderModel(cfg);
+            if (res.provider && res.model && res.changed) {
+                const updated = { ...cfg, activeProvider: res.provider, activeModel: res.model };
+                await writeRawConfig(updated);
+                return { cfg: updated, resolved: { ...res, changed: false } };
+            }
+            return { cfg, resolved: res };
+        });
+    } catch (e) {
+        console.error(`Failed to load ${CONFIG_PATH}:`, e);
+    }
+    if (!initPair) { container.createEl('div', { text: "⚠️ Dataviewjs_Dependacies/Shared/config/prowess_config.json not found." }); return; }
+    let config = initPair.cfg;
+    let resolvedConfig = initPair.resolved;
 
     const baseFile     = await loadFile(BASE_PATH, null);
     const currentCache = await loadFile(CACHE_PATH, { power: [], speed: [], perception: [], vitality: [], energy: [], speed_rank: [], perception_rank: [] });
@@ -1032,25 +1172,67 @@ async function renderProwess(container, rvMap) {
         const selectStyle = "background:#1a1a1a;color:#E7D9B0;border:1px solid #3b82f6;border-radius:6px;padding:6px 10px;font-size:0.75em;font-weight:bold;font-family:monospace;cursor:pointer;flex:1;";
         const providerSelect = apiRow.createEl('select');
         providerSelect.style.cssText = selectStyle;
-        Object.keys(config.providers).forEach(p => providerSelect.add(new Option(p.toUpperCase(), p)));
-        providerSelect.value = config.activeProvider;
         const modelSelect = apiRow.createEl('select');
         modelSelect.style.cssText = selectStyle + "flex:2;";
-        const updateModelOptions = () => {
+        let selectionSeq = 0;
+        let intendedProvider = resolvedConfig.provider;
+        let weaveBtn = null;
+        const configWarn = banner.createEl('div');
+        configWarn.style.cssText = "display:none;color:#f87171;font-size:0.72em;margin-bottom:8px;font-family:monospace;";
+        const syncDropdowns = (cfg, res, keepProvider) => {
+            const validProviders = res.validProviders;
+            providerSelect.innerHTML = '';
+            validProviders.forEach(p => providerSelect.add(new Option(p.toUpperCase(), p)));
+            const chosenProvider = (keepProvider && validProviders.includes(keepProvider)) ? keepProvider : res.provider;
+            providerSelect.value = chosenProvider;
             modelSelect.innerHTML = '';
-            config.providers[providerSelect.value].models.forEach(m => modelSelect.add(new Option(m, m)));
-            if (config.providers[providerSelect.value].models.includes(config.activeModel)) modelSelect.value = config.activeModel;
-            else modelSelect.value = config.providers[providerSelect.value].models[0];
+            const models = getValidModels(cfg, chosenProvider);
+            models.forEach(m => modelSelect.add(new Option(m, m)));
+            const preferredModel = models.includes(cfg.activeModel) ? cfg.activeModel : (models[0] || '');
+            if (preferredModel) modelSelect.value = preferredModel;
+            const usable = Boolean(chosenProvider && preferredModel);
+            providerSelect.disabled = validProviders.length === 0;
+            modelSelect.disabled = models.length === 0;
+            configWarn.style.display = usable ? 'none' : 'block';
+            configWarn.textContent = usable ? '' : '⚠️ No valid AI provider/model configured in prowess_config.json';
+            if (weaveBtn) weaveBtn.disabled = !usable;
+            return { provider: chosenProvider, model: preferredModel, usable };
         };
-        const persistChange = async () => {
-            config.activeProvider = providerSelect.value;
-            config.activeModel = modelSelect.value;
-            await ensureParentDir(CONFIG_PATH);
-            await app.vault.adapter.write(CONFIG_PATH, JSON.stringify(config, null, 2));
+        syncDropdowns(config, resolvedConfig);
+        providerSelect.onchange = async () => {
+            const mySeq = ++selectionSeq;
+            const wantedProvider = providerSelect.value;
+            const wantedModel = modelSelect.value;
+            intendedProvider = wantedProvider;
+            try {
+                const saved = await saveSharedSelection(wantedProvider, wantedModel);
+                if (mySeq !== selectionSeq || !saved) return;
+                config = saved.cfg;
+                resolvedConfig = saved.resolved;
+                intendedProvider = resolvedConfig.provider;
+                syncDropdowns(config, resolvedConfig);
+            } catch (e) {
+                if (mySeq !== selectionSeq) return;
+                new Notice(`Failed to save AI config: ${e.message}`, 6000);
+            }
         };
-        providerSelect.onchange = async () => { updateModelOptions(); await persistChange(); };
-        modelSelect.onchange = async () => { await persistChange(); };
-        updateModelOptions();
+        modelSelect.onchange = async () => {
+            const mySeq = ++selectionSeq;
+            const wantedProvider = intendedProvider || providerSelect.value;
+            const wantedModel = modelSelect.value;
+            if (!wantedProvider || !wantedModel) return;
+            try {
+                const saved = await saveSharedSelection(wantedProvider, wantedModel);
+                if (mySeq !== selectionSeq || !saved) return;
+                config = saved.cfg;
+                resolvedConfig = saved.resolved;
+                intendedProvider = resolvedConfig.provider;
+                syncDropdowns(config, resolvedConfig);
+            } catch (e) {
+                if (mySeq !== selectionSeq) return;
+                new Notice(`Failed to save AI config: ${e.message}`, 6000);
+            }
+        };
         const vitalRow = banner.createEl('div');
         vitalRow.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;";
         let selectedVitalIndex = 0;
@@ -1065,15 +1247,27 @@ async function renderProwess(container, rvMap) {
             pill.onclick = () => { selectedVitalIndex = idx; Array.from(vitalRow.children).forEach((child, i) => setStyle(child, i === selectedVitalIndex)); };
         });
         const btn = banner.createEl('button', { text: "⚡ WEAVE CORE DATA" });
+        weaveBtn = btn;
         btn.style.cssText = "background:linear-gradient(90deg,#1d4ed8,#3b82f6);color:white;border:none;padding:12px;border-radius:8px;cursor:pointer;font-weight:900;width:100%;letter-spacing:2px;text-shadow:0 2px 4px rgba(0,0,0,0.3);";
+        btn.disabled = !(resolvedConfig.provider && resolvedConfig.model);
         btn.onclick = async () => {
             btn.textContent = "⌛ WEAVING...";
             btn.disabled = true;
+            let opSnapshot = null;
+            try {
+                opSnapshot = await getFreshResolvedConfig();
+            } catch (e) {
+                new Notice(`Config error: ${e.message}`, 6000);
+            }
+            if (!opSnapshot) {
+                renderProwess(container, rvMap);
+                return;
+            }
             const target = missingStats[selectedVitalIndex];
 
             if (target.isRankDriven) {
                 // ── rank_driven path ──
-                const result = await generateRankMissing(target.type, target.rank, target.rv, target.bounds, config);
+                const result = await generateRankMissing(target.type, target.rank, target.rv, target.bounds, opSnapshot);
                 if (result && result[target.type]) {
                     if (!currentCache[target.cacheKey]) currentCache[target.cacheKey] = [];
                     currentCache[target.cacheKey].push({ v: target.rv, rank: target.rank, fields: result[target.type] });
@@ -1083,7 +1277,7 @@ async function renderProwess(container, rvMap) {
                 }
             } else {
                 // ── stat_driven path ──
-                const result = await generateSingleMissing(target.type, target.rv, target.bounds, config);
+                const result = await generateSingleMissing(target.type, target.rv, target.bounds, opSnapshot);
                 if (result && result[target.type]) {
                     currentCache[target.type].push({ v: target.rv, fields: result[target.type] });
                     currentCache[target.type].sort((a, b) => a.v - b.v);
@@ -1103,7 +1297,7 @@ async function renderProwess(container, rvMap) {
                         ].filter(e => e.rank === charRank).sort((a, b) => a.v - b.v);
                         const suppBounds = findBoundsInRank(suppEntries, target.rv);
                         if (!suppBounds.exact) {
-                            const suppResult = await generateRankMissing(supplementKey, charRank, target.rv, suppBounds, config);
+                            const suppResult = await generateRankMissing(supplementKey, charRank, target.rv, suppBounds, opSnapshot);
                             if (suppResult && suppResult[supplementKey]) {
                                 if (!currentCache[supplementKey]) currentCache[supplementKey] = [];
                                 currentCache[supplementKey].push({ v: target.rv, rank: charRank, fields: suppResult[supplementKey] });

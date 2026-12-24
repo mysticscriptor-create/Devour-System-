@@ -65,21 +65,152 @@ if (!DEVOUR._genState) {
     lastError:        null,
     lastFileName:     null,
     _cfg:             null,
+    _cfgError:        null,
     _prompts:         null,   // loaded devour-prompts.json
   };
 }
 var st = DEVOUR._genState;
+if (st._cfgError === undefined) st._cfgError = null;
+var _genSelectionSeq = 0;
+var _genAppliedSeq   = 0;
+var _panelRefreshSeq = 0;
 
 // ── CONFIG LOADER ────────────────────────────────────────────
+var CONFIG_PATH = "Dataviewjs_Dependacies/Shared/config/prowess_config.json";
+var SUPPORTED_PROVIDERS = ["aistudio", "groq", "openrouter"];
+
+function getValidModels(cfg, provider) {
+  var raw = cfg && cfg.providers && cfg.providers[provider] && cfg.providers[provider].models;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(function(m) { return typeof m === "string" && m.trim().length > 0; });
+}
+
+function getValidProviders(cfg) {
+  var providers = cfg && cfg.providers;
+  if (!providers || typeof providers !== "object") return [];
+  return Object.keys(providers).filter(function(p) {
+    return SUPPORTED_PROVIDERS.indexOf(p) !== -1 &&
+      providers[p] && typeof providers[p] === "object" &&
+      getValidModels(cfg, p).length > 0;
+  });
+}
+
+function resolveProviderModel(cfg) {
+  var validProviders = getValidProviders(cfg);
+  if (validProviders.length === 0) {
+    return { provider: "", model: "", models: [], validProviders: [], changed: false };
+  }
+  var provider = validProviders.indexOf(cfg && cfg.activeProvider) !== -1 ? cfg.activeProvider : validProviders[0];
+  var models = getValidModels(cfg, provider);
+  var model = models.indexOf(cfg && cfg.activeModel) !== -1 ? cfg.activeModel : models[0];
+  var changed = provider !== (cfg && cfg.activeProvider) || model !== (cfg && cfg.activeModel);
+  return { provider: provider, model: model, models: models, validProviders: validProviders, changed: changed };
+}
+
+function enqueueConfigOp(fn) {
+  var scope = (typeof window !== "undefined" && window) ? window : globalThis;
+  var prev = scope.__devourProwessConfigQueue || Promise.resolve();
+  var run = prev.catch(function() {}).then(fn);
+  scope.__devourProwessConfigQueue = run.catch(function() {});
+  return run;
+}
+
+async function ensureConfigParentDir(filePath) {
+  var idx = filePath.lastIndexOf("/");
+  if (idx === -1) return;
+  var cur = "";
+  var parts = filePath.slice(0, idx).split("/");
+  for (var i = 0; i < parts.length; i++) {
+    cur = cur ? (cur + "/" + parts[i]) : parts[i];
+    if (!app.vault.getAbstractFileByPath(cur)) {
+      await app.vault.createFolder(cur);
+    }
+  }
+}
+
+async function readRawConfig() {
+  var raw;
+  if (app.vault && app.vault.adapter && await app.vault.adapter.exists(CONFIG_PATH)) {
+    raw = await app.vault.adapter.read(CONFIG_PATH);
+  } else {
+    var f = app.vault.getAbstractFileByPath(CONFIG_PATH);
+    if (!f) throw new Error(CONFIG_PATH + " not found");
+    raw = await app.vault.read(f);
+  }
+  return JSON.parse(raw);
+}
+
+async function writeRawConfig(updated) {
+  var content = JSON.stringify(updated, null, 2);
+  if (app.vault && app.vault.adapter) {
+    await ensureConfigParentDir(CONFIG_PATH);
+    await app.vault.adapter.write(CONFIG_PATH, content);
+  } else {
+    var f = app.vault.getAbstractFileByPath(CONFIG_PATH);
+    if (!f) throw new Error(CONFIG_PATH + " not found");
+    await app.vault.modify(f, content);
+  }
+}
+
 async function loadConfig() {
   try {
-    var f = app.vault.getAbstractFileByPath("Dataviewjs_Dependacies/Shared/config/prowess_config.json");
-    if (!f) throw new Error("Dataviewjs_Dependacies/Shared/config/prowess_config.json not found");
-    var raw = await app.vault.read(f);
-    return JSON.parse(raw);
+    return await enqueueConfigOp(function() { return readRawConfig(); });
   } catch(e) {
     throw new Error("Config load failed: " + e.message);
   }
+}
+
+function saveSharedSelection(requestedProvider, requestedModel) {
+  return enqueueConfigOp(async function() {
+    var latest;
+    try {
+      latest = await readRawConfig();
+    } catch(e) {
+      throw new Error("Config load failed: " + e.message);
+    }
+    var validProviders = getValidProviders(latest);
+    if (validProviders.length === 0) {
+      return { cfg: latest, resolved: resolveProviderModel(latest) };
+    }
+    var provider = validProviders.indexOf(requestedProvider) !== -1
+      ? requestedProvider
+      : (validProviders.indexOf(latest.activeProvider) !== -1 ? latest.activeProvider : validProviders[0]);
+    var models = getValidModels(latest, provider);
+    var model = models.indexOf(requestedModel) !== -1
+      ? requestedModel
+      : (models.indexOf(latest.activeModel) !== -1 ? latest.activeModel : models[0]);
+    var changed = latest.activeProvider !== provider || latest.activeModel !== model;
+    var updated = Object.assign({}, latest, { activeProvider: provider, activeModel: model });
+    if (changed) await writeRawConfig(updated);
+    return { cfg: updated, resolved: { provider: provider, model: model, models: models, validProviders: validProviders, changed: false } };
+  });
+}
+
+async function syncConfigState() {
+  var mySeq = _genSelectionSeq;
+  var pair = await enqueueConfigOp(async function() {
+    var cfg;
+    try {
+      cfg = await readRawConfig();
+    } catch(e) {
+      throw new Error("Config load failed: " + e.message);
+    }
+    var resolved = resolveProviderModel(cfg);
+    if (resolved.provider && resolved.model && resolved.changed) {
+      var updated = Object.assign({}, cfg, { activeProvider: resolved.provider, activeModel: resolved.model });
+      await writeRawConfig(updated);
+      return { cfg: updated, resolved: Object.assign({}, resolved, { changed: false }) };
+    }
+    return { cfg: cfg, resolved: resolved };
+  });
+  if (mySeq === _genSelectionSeq) {
+    st._cfg = pair.cfg;
+    st.provider = pair.resolved.provider;
+    st.model = pair.resolved.model;
+    st._cfgError = null;
+    _genAppliedSeq = mySeq;
+  }
+  return pair;
 }
 
 // ── PROMPT DATA LOADER ───────────────────────────────────────
@@ -98,11 +229,9 @@ async function loadPrompts() {
 
 async function initConfigState() {
   try {
-    var cfg = await loadConfig();
-    st._cfg = cfg;
-    if (!st.provider) st.provider = cfg.activeProvider || "";
-    if (!st.model)    st.model    = cfg.activeModel    || "";
+    await syncConfigState();
   } catch(e) {
+    st._cfgError = e.message;
     console.warn("[DEVOUR Generate] Could not load prowess_config:", e.message);
   }
   // Pre-load prompts in background
@@ -313,10 +442,12 @@ async function writeCommissionFile(mdContent) {
 
 // ── API CALL ─────────────────────────────────────────────────
 async function callAPI(prompt) {
-  var cfg      = await loadConfig();
-  var provider = st.provider || cfg.activeProvider;
-  var model    = st.model    || cfg.activeModel;
-  var pCfg     = cfg.providers[provider];
+  var fresh    = await syncConfigState();
+  var cfg      = fresh.cfg;
+  var provider = fresh.resolved.provider;
+  var model    = fresh.resolved.model;
+  if (!provider || !model) throw new Error("No valid AI provider/model configured in prowess_config.json");
+  var pCfg     = cfg.providers && cfg.providers[provider];
   if (!pCfg || !pCfg.key) throw new Error("No API key for provider: " + provider);
 
   var systemPrompt = "You are a world-consistent item writer for the DEVOUR system. Return only the Obsidian markdown file content as instructed. No preamble, no explanation, no code fences.";
@@ -733,23 +864,44 @@ function render() {
   }
 
   var providerRow = "";
+  var hasValidConfig = false;
   if (st._cfg && st._cfg.providers) {
-    var provOpts     = Object.keys(st._cfg.providers).map(function(p) { return { value: p, label: p }; });
-    var currentProv  = st.provider || st._cfg.activeProvider || "";
-    var modelList    = (st._cfg.providers[currentProv] && st._cfg.providers[currentProv].models) || [];
-    var currentModel = st.model || st._cfg.activeModel || "";
+    var resolvedRow  = resolveProviderModel(st._cfg);
+    var inFlightSel  = _genSelectionSeq !== _genAppliedSeq;
+    var currentProv  = (inFlightSel && st.provider && resolvedRow.validProviders.indexOf(st.provider) !== -1)
+      ? st.provider
+      : resolvedRow.provider;
+    var modelList    = currentProv ? getValidModels(st._cfg, currentProv) : [];
+    var currentModel = (inFlightSel && st.model && modelList.indexOf(st.model) !== -1)
+      ? st.model
+      : (modelList.indexOf(resolvedRow.model) !== -1 ? resolvedRow.model : (modelList[0] || ""));
+    if (!inFlightSel) {
+      st.provider = resolvedRow.provider;
+      st.model    = resolvedRow.model;
+    }
+    hasValidConfig   = Boolean(resolvedRow.provider && resolvedRow.model && currentProv && currentModel);
+    var provOpts     = resolvedRow.validProviders.map(function(p) { return { value: p, label: p }; });
     var modelOpts    = modelList.map(function(m) { return { value: m, label: m }; });
     providerRow = '<div class="gen-ai-row">' +
       '<label class="gen-label">Provider</label>' + sel("gen-provider", provOpts, currentProv) +
       '<label class="gen-label gen-label-model">Model</label>' + sel("gen-model", modelOpts, currentModel) +
     '</div>';
+    if (!hasValidConfig) {
+      providerRow += '<div class="gen-status gen-error">✗ No valid AI provider/model configured in prowess_config.json</div>';
+    }
+  } else if (st._cfgError) {
+    providerRow = '<div class="gen-status gen-error">✗ ' + esc(st._cfgError) + '</div>';
   } else {
     providerRow = '<div class="gen-ai-row gen-ai-loading">Loading config...</div>';
   }
+  if (st._cfgError && st._cfg && st._cfg.providers) {
+    providerRow += '<div class="gen-status gen-error">✗ ' + esc(st._cfgError) + '</div>';
+  }
 
-  var btnDisabled = isLoading ? " disabled" : "";
+  var btnDisabled  = isLoading ? " disabled" : "";
+  var sendDisabled = (isLoading || !hasValidConfig) ? " disabled" : "";
   var buttons = '<div class="gen-btn-row">' +
-    '<button class="gen-btn gen-btn-send" id="gen-send"' + btnDisabled + '>' +
+    '<button class="gen-btn gen-btn-send" id="gen-send"' + sendDisabled + '>' +
       (isLoading ? "Generating..." : "Send") + '</button>' +
     '<button class="gen-btn gen-btn-copy" id="gen-copy"' + btnDisabled + '>Copy Prompt</button>' +
     '<button class="gen-btn gen-btn-full" id="gen-copy-full"' + btnDisabled + '>Copy Full</button>' +
@@ -802,15 +954,49 @@ function attachEvents() {
     on("gen-cnotes",      "input",  function(e){ st.commNotes        = e.target.value; });
   }
 
-  overlaySetters["gen-provider"] = function(v) {
+  overlaySetters["gen-provider"] = async function(v) {
+    var mySeq = ++_genSelectionSeq;
+    var wantedModel = st.model || (st._cfg && st._cfg.activeModel) || "";
     st.provider = v;
-    if (st._cfg && st._cfg.providers[st.provider]) {
-      var models = st._cfg.providers[st.provider].models || [];
-      st.model = models[0] || "";
+    if (st._cfg && st._cfg.providers) {
+      var nextModels = getValidModels(st._cfg, v);
+      var previewModel = nextModels.indexOf(wantedModel) !== -1 ? wantedModel : (nextModels[0] || "");
+      st.model = previewModel;
+      var mVal = container.querySelector("#val-gen-model");
+      if (mVal) mVal.innerHTML = '<span>' + esc(previewModel) + '</span>';
+    }
+    try {
+      var saved = await saveSharedSelection(v, wantedModel);
+      if (mySeq !== _genSelectionSeq) return;
+      st._cfg = saved.cfg;
+      st.provider = saved.resolved.provider;
+      st.model = saved.resolved.model;
+      st._cfgError = null;
+      _genAppliedSeq = mySeq;
+    } catch(e) {
+      if (mySeq !== _genSelectionSeq) return;
+      st._cfgError = e.message;
     }
     render();
   };
-  overlaySetters["gen-model"] = function(v) { st.model = v; };
+  overlaySetters["gen-model"] = async function(v) {
+    var mySeq = ++_genSelectionSeq;
+    var intendedProv = st.provider;
+    st.model = v;
+    try {
+      var saved = await saveSharedSelection(intendedProv, v);
+      if (mySeq !== _genSelectionSeq) return;
+      st._cfg = saved.cfg;
+      st.provider = saved.resolved.provider;
+      st.model = saved.resolved.model;
+      st._cfgError = null;
+      _genAppliedSeq = mySeq;
+    } catch(e) {
+      if (mySeq !== _genSelectionSeq) return;
+      st._cfgError = e.message;
+    }
+    render();
+  };
 
   attachOverlayEvents(overlaySetters);
 
@@ -879,6 +1065,7 @@ function attachOverlayEvents(setters) {
   var _floatPanel = null;
 
   function closeAll() {
+    _panelRefreshSeq++;
     if (!openId) return;
     var btn = container.querySelector("#btn-" + openId);
     if (btn) btn.classList.remove("open");
@@ -953,6 +1140,31 @@ function attachOverlayEvents(setters) {
       _backdrop.classList.add("gen-ovl-backdrop-in");
       _floatPanel.classList.add("gen-ovl-modal-in");
     });
+
+    var myRefreshSeq = ++_panelRefreshSeq;
+    if (id === "gen-provider" || id === "gen-model") {
+      var mySelSeq = _genSelectionSeq;
+      syncConfigState().then(function(fresh) {
+        if (myRefreshSeq !== _panelRefreshSeq || openId !== id || !_floatPanel) return;
+        if (mySelSeq !== _genSelectionSeq) return;
+        var opts = (id === "gen-provider")
+          ? fresh.resolved.validProviders.map(function(p) { return { value: p, label: p }; })
+          : fresh.resolved.models.map(function(m) { return { value: m, label: m }; });
+        var curVal = (id === "gen-provider") ? fresh.resolved.provider : fresh.resolved.model;
+        var bodyEl = _floatPanel.querySelector(".gen-ovl-modal-body");
+        if (bodyEl) {
+          bodyEl.innerHTML = buildPanelInner(id, opts, curVal, 1, false);
+        }
+        var pVal = container.querySelector("#val-gen-provider");
+        var mVal = container.querySelector("#val-gen-model");
+        if (pVal) pVal.innerHTML = '<span>' + esc(fresh.resolved.provider) + '</span>';
+        if (mVal) mVal.innerHTML = '<span>' + esc(fresh.resolved.model) + '</span>';
+      }).catch(function(e) {
+        if (myRefreshSeq !== _panelRefreshSeq) return;
+        st._cfgError = e.message;
+        console.warn("[DEVOUR Generate] Config refresh failed:", e.message);
+      });
+    }
   }
 
   Object.keys(setters).forEach(function(id) {

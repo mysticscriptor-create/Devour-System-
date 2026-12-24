@@ -19,6 +19,113 @@ const traits = input.traits || [];
 
 // ── PATHS ─────────────────────────────────────────────────────
 const CONFIG_PATH      = "Dataviewjs_Dependacies/Shared/config/prowess_config.json";
+
+const SUPPORTED_PROVIDERS = ['aistudio', 'groq', 'openrouter'];
+
+function getValidModels(cfg, provider) {
+    const raw = cfg?.providers?.[provider]?.models;
+    if (!Array.isArray(raw)) return [];
+    return raw.filter(m => typeof m === 'string' && m.trim().length > 0);
+}
+
+function getValidProviders(cfg) {
+    const providers = cfg?.providers;
+    if (!providers || typeof providers !== 'object') return [];
+    return Object.keys(providers).filter(p =>
+        SUPPORTED_PROVIDERS.includes(p) &&
+        providers[p] && typeof providers[p] === 'object' &&
+        getValidModels(cfg, p).length > 0
+    );
+}
+
+function resolveProviderModel(cfg) {
+    const validProviders = getValidProviders(cfg);
+    if (validProviders.length === 0) {
+        return { provider: '', model: '', models: [], validProviders: [], changed: false };
+    }
+    const provider = validProviders.includes(cfg?.activeProvider) ? cfg.activeProvider : validProviders[0];
+    const models = getValidModels(cfg, provider);
+    const model = models.includes(cfg?.activeModel) ? cfg.activeModel : models[0];
+    const changed = provider !== cfg?.activeProvider || model !== cfg?.activeModel;
+    return { provider, model, models, validProviders, changed };
+}
+
+function enqueueConfigOp(fn) {
+    const scope = (typeof window !== 'undefined' && window) ? window : globalThis;
+    const prev = scope.__devourProwessConfigQueue || Promise.resolve();
+    const run = prev.catch(() => {}).then(fn);
+    scope.__devourProwessConfigQueue = run.catch(() => {});
+    return run;
+}
+
+async function readRawConfig() {
+    if (app.vault?.adapter && await app.vault.adapter.exists(CONFIG_PATH)) {
+        return JSON.parse(await app.vault.adapter.read(CONFIG_PATH));
+    }
+    const f = app.vault?.getAbstractFileByPath?.(CONFIG_PATH);
+    if (f) return JSON.parse(await app.vault.read(f));
+    return null;
+}
+
+async function writeRawConfig(updated) {
+    const content = JSON.stringify(updated, null, 2);
+    if (app.vault?.adapter) {
+        await ensureParentDir(CONFIG_PATH);
+        await app.vault.adapter.write(CONFIG_PATH, content);
+    } else {
+        const f = app.vault?.getAbstractFileByPath?.(CONFIG_PATH);
+        if (!f) throw new Error(`${CONFIG_PATH} not found`);
+        await app.vault.modify(f, content);
+    }
+}
+
+async function loadSharedConfig() {
+    try {
+        return await enqueueConfigOp(() => readRawConfig());
+    } catch (e) { console.error('[MarcProwess] Config load failed:', e); }
+    return null;
+}
+
+function saveSharedSelection(requestedProvider, requestedModel) {
+    return enqueueConfigOp(async () => {
+        const latest = await readRawConfig();
+        if (!latest) return null;
+        const validProviders = getValidProviders(latest);
+        if (validProviders.length === 0) return { cfg: latest, resolved: resolveProviderModel(latest) };
+        const provider = validProviders.includes(requestedProvider)
+            ? requestedProvider
+            : (validProviders.includes(latest.activeProvider) ? latest.activeProvider : validProviders[0]);
+        const models = getValidModels(latest, provider);
+        const model = models.includes(requestedModel)
+            ? requestedModel
+            : (models.includes(latest.activeModel) ? latest.activeModel : models[0]);
+        const changed = latest.activeProvider !== provider || latest.activeModel !== model;
+        const updated = { ...latest, activeProvider: provider, activeModel: model };
+        if (changed) await writeRawConfig(updated);
+        return { cfg: updated, resolved: { provider, model, models, validProviders, changed: false } };
+    });
+}
+
+async function getFreshResolvedConfig() {
+    return enqueueConfigOp(async () => {
+        const cfg = await readRawConfig();
+        if (!cfg) {
+            new Notice('Dataviewjs_Dependacies/Shared/config/prowess_config.json not found.', 6000);
+            return null;
+        }
+        const resolved = resolveProviderModel(cfg);
+        if (!resolved.provider || !resolved.model) {
+            new Notice('No valid AI provider/model configured in prowess_config.json', 6000);
+            return null;
+        }
+        if (resolved.changed) {
+            const updated = { ...cfg, activeProvider: resolved.provider, activeModel: resolved.model };
+            await writeRawConfig(updated);
+            return { cfg: updated, resolved: { ...resolved, changed: false } };
+        }
+        return { cfg, resolved };
+    });
+}
 const BASE_PATH        = "Dataviewjs_Dependacies/Shared/data/prowess_base.json";
 const CACHE_PATH       = "Dataviewjs_Dependacies/Shared/data/marc_prowess_cache.json";
 const SPRITE_JSON_PATH = "Dataviewjs_Dependacies/Shared/cache/prowess_sprite.json";
@@ -546,36 +653,43 @@ Return ONLY valid JSON. No markdown. No explanation. No preamble.
 // ─────────────────────────────────────────────────────────────
 // AI CALL  (same provider/model logic as prowess_v4)
 // ─────────────────────────────────────────────────────────────
-async function callAI(prompt, config) {
-    const provider = config.providers?.[config.activeProvider];
-    const apiKey   = provider?.key;
-    const model    = config.activeModel;
+async function callAI(prompt, snapshot = null) {
+    const fresh = snapshot || await getFreshResolvedConfig();
+    if (!fresh) return null;
+    const config         = fresh.cfg;
+    const activeProvider = fresh.resolved.provider;
+    const model          = fresh.resolved.model;
+    const provider       = config.providers?.[activeProvider];
+    const apiKey         = provider?.key;
     if (!apiKey || apiKey.includes('YOUR_')) {
         new Notice('API Key missing in Dataviewjs_Dependacies/Shared/config/prowess_config.json', 6000);
         return null;
     }
     let url, headers, body;
-    if (config.activeProvider === 'aistudio') {
+    if (activeProvider === 'aistudio') {
         url     = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
         headers = { 'Content-Type': 'application/json' };
         body    = JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
             generationConfig: { response_mime_type: 'application/json', temperature: 0.4 },
         });
-    } else {
-        url     = config.activeProvider === 'groq'
+    } else if (activeProvider === 'groq' || activeProvider === 'openrouter') {
+        url     = activeProvider === 'groq'
             ? 'https://api.groq.com/openai/v1/chat/completions'
             : 'https://openrouter.ai/api/v1/chat/completions';
         headers = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` };
-        if (config.activeProvider === 'openrouter') {
+        if (activeProvider === 'openrouter') {
             headers['HTTP-Referer'] = 'obsidian://app';
             headers['X-Title']      = 'Marc Prowess Engine';
         }
         body = JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], temperature: 0.4 });
+    } else {
+        new Notice(`[Marc Prowess] Unsupported provider: ${activeProvider}`, 6000);
+        return null;
     }
     try {
         const res  = await requestUrl({ url, method: 'POST', headers, body });
-        const text = config.activeProvider === 'aistudio'
+        const text = activeProvider === 'aistudio'
             ? (res.json.candidates?.[0]?.content?.parts?.[0]?.text || '')
             : (res.json.choices?.[0]?.message?.content || '');
         const m = text.match(/\{[\s\S]*\}/);
@@ -625,9 +739,29 @@ function makeUpdateBtn(label, color, onClick) {
 // Saves changes immediately to prowess_config.json and
 // prowess_icon_modes.json, then re-renders.
 // ─────────────────────────────────────────────────────────────
-function buildSettingsPanel(config, currentShowUnits) {
+let _marcSettingsOpening = false;
+
+async function openMarcSettingsPanel(currentShowUnits) {
+    if (_marcSettingsOpening || document.querySelector('[data-marc-settings-overlay="true"]')) return;
+    _marcSettingsOpening = true;
+    try {
+        await buildSettingsPanel(currentShowUnits);
+    } catch (e) {
+        console.error('[MarcProwess] Settings open failed:', e);
+        new Notice(`[Marc Prowess] Settings error: ${e.message}`, 6000);
+    } finally {
+        _marcSettingsOpening = false;
+    }
+}
+
+async function buildSettingsPanel(currentShowUnits) {
+    const fresh = await getFreshResolvedConfig();
+    if (!fresh) return;
+    let config = fresh.cfg;
+    let resolvedConfig = fresh.resolved;
     // ── Backdrop ──
     const overlay = document.createElement('div');
+    overlay.setAttribute('data-marc-settings-overlay', 'true');
     overlay.style.cssText = `
         position:fixed;top:0;left:0;right:0;bottom:0;
         background:rgba(0,0,0,0.75);
@@ -716,12 +850,6 @@ function buildSettingsPanel(config, currentShowUnits) {
 
     const providerSelect = document.createElement('select');
     providerSelect.style.cssText = selectStyle;
-    Object.keys(config.providers || {}).forEach(p => {
-        const opt = document.createElement('option');
-        opt.value = p; opt.textContent = p.toUpperCase();
-        providerSelect.appendChild(opt);
-    });
-    providerSelect.value = config.activeProvider || '';
     body.appendChild(providerSelect);
 
     // Model dropdown
@@ -734,29 +862,75 @@ function buildSettingsPanel(config, currentShowUnits) {
     modelSelect.style.cssText = selectStyle;
     body.appendChild(modelSelect);
 
-    // Populate model options for the currently selected provider
-    const populateModels = () => {
+    const configWarn = document.createElement('div');
+    configWarn.style.cssText = 'display:none;color:#f87171;font-size:0.65em;margin-bottom:8px;font-family:monospace;';
+    body.appendChild(configWarn);
+
+    let selectionSeq = 0;
+    let intendedProvider = resolvedConfig.provider;
+
+    const syncDropdowns = (cfg, res, keepProvider) => {
+        const validProviders = res.validProviders;
+        providerSelect.innerHTML = '';
+        validProviders.forEach(p => {
+            const opt = document.createElement('option');
+            opt.value = p; opt.textContent = p.toUpperCase();
+            providerSelect.appendChild(opt);
+        });
+        const chosenProvider = (keepProvider && validProviders.includes(keepProvider)) ? keepProvider : res.provider;
+        providerSelect.value = chosenProvider;
         modelSelect.innerHTML = '';
-        const models = config.providers?.[providerSelect.value]?.models || [];
+        const models = getValidModels(cfg, chosenProvider);
         models.forEach(m => {
             const opt = document.createElement('option');
             opt.value = m; opt.textContent = m;
             modelSelect.appendChild(opt);
         });
-        // Restore saved model if it exists in the new provider's list
-        if (models.includes(config.activeModel)) modelSelect.value = config.activeModel;
-        else if (models.length) modelSelect.value = models[0];
+        const preferredModel = models.includes(cfg.activeModel) ? cfg.activeModel : (models[0] || '');
+        if (preferredModel) modelSelect.value = preferredModel;
+        const usable = Boolean(chosenProvider && preferredModel);
+        providerSelect.disabled = validProviders.length === 0;
+        modelSelect.disabled = models.length === 0;
+        configWarn.style.display = usable ? 'none' : 'block';
+        configWarn.textContent = usable ? '' : '⚠️ No valid AI provider/model configured in prowess_config.json';
+        return { provider: chosenProvider, model: preferredModel, usable };
     };
-    populateModels();
+    syncDropdowns(config, resolvedConfig);
 
-    // Persist on change
-    const persistConfig = async () => {
-        config.activeProvider = providerSelect.value;
-        config.activeModel    = modelSelect.value;
-        await saveFile(CONFIG_PATH, config);
+    providerSelect.onchange = async () => {
+        const mySeq = ++selectionSeq;
+        const wantedProvider = providerSelect.value;
+        const wantedModel = modelSelect.value;
+        intendedProvider = wantedProvider;
+        try {
+            const saved = await saveSharedSelection(wantedProvider, wantedModel);
+            if (mySeq !== selectionSeq || !saved) return;
+            config = saved.cfg;
+            resolvedConfig = saved.resolved;
+            intendedProvider = resolvedConfig.provider;
+            syncDropdowns(config, resolvedConfig);
+        } catch (e) {
+            if (mySeq !== selectionSeq) return;
+            new Notice(`[Marc Prowess] Failed to save AI config: ${e.message}`, 6000);
+        }
     };
-    providerSelect.onchange = async () => { populateModels(); await persistConfig(); };
-    modelSelect.onchange    = async () => { await persistConfig(); };
+    modelSelect.onchange = async () => {
+        const mySeq = ++selectionSeq;
+        const wantedProvider = intendedProvider || providerSelect.value;
+        const wantedModel = modelSelect.value;
+        if (!wantedProvider || !wantedModel) return;
+        try {
+            const saved = await saveSharedSelection(wantedProvider, wantedModel);
+            if (mySeq !== selectionSeq || !saved) return;
+            config = saved.cfg;
+            resolvedConfig = saved.resolved;
+            intendedProvider = resolvedConfig.provider;
+            syncDropdowns(config, resolvedConfig);
+        } catch (e) {
+            if (mySeq !== selectionSeq) return;
+            new Notice(`[Marc Prowess] Failed to save AI config: ${e.message}`, 6000);
+        }
+    };
 
     body.appendChild(divider());
 
@@ -835,11 +1009,29 @@ async function renderMarcProwess() {
     container.innerHTML = '';
     container.style.cssText = 'font-family:var(--font-text);padding:4px 0;';
 
-    const config = await loadFile(CONFIG_PATH, null);
-    if (!config) {
+    let initPair = null;
+    try {
+        initPair = await enqueueConfigOp(async () => {
+            const cfg = await readRawConfig();
+            if (!cfg) return null;
+            const res = resolveProviderModel(cfg);
+            if (res.provider && res.model && res.changed) {
+                const updated = { ...cfg, activeProvider: res.provider, activeModel: res.model };
+                await writeRawConfig(updated);
+                return { cfg: updated, resolved: { ...res, changed: false } };
+            }
+            return { cfg, resolved: res };
+        });
+    } catch (e) {
+        console.error('[MarcProwess] Config load failed:', e);
+    }
+    if (!initPair) {
         container.createEl('div', { text: '⚠️ Dataviewjs_Dependacies/Shared/config/prowess_config.json not found.' });
         return;
     }
+    let config = initPair.cfg;
+    let resolvedConfig = initPair.resolved;
+    const hasValidAIConfig = Boolean(resolvedConfig.provider && resolvedConfig.model);
 
     const baseFile   = await loadFile(BASE_PATH, null);
     let   cache      = await loadFile(CACHE_PATH, {});
@@ -851,14 +1043,14 @@ async function renderMarcProwess() {
     const anyStale   = staleStats.length > 0;
 
     // ── Core update helper (builds prompt → calls AI → writes cache) ──
-    async function updateStat(stat) {
+    async function updateStat(stat, snapshot = null) {
         const rv         = Math.round((rvMap[stat] || 0) * 10) / 10;
         const ref        = getReference(stat, rv, charRank, baseFile);
         const spdRankRef = stat === 'speed'      ? getSpeedRankRef(rv, charRank, baseFile)      : null;
         const prcRankRef = stat === 'perception' ? getPerceptionRankRef(rv, charRank, baseFile) : null;
         const statTraits = traitsForStat(stat);
         const prompt     = buildPrompt(stat, rv, charRank, ref, spdRankRef, prcRankRef, statTraits);
-        const result     = await callAI(prompt, config);
+        const result     = await callAI(prompt, snapshot);
         if (result?.[stat]) {
             cache = writeToCache(cache, stat, result[stat], rv, charRank);
             return true;
@@ -908,7 +1100,7 @@ async function renderMarcProwess() {
     `;
     gearBtn.addEventListener('mouseenter', () => gearBtn.style.color = '#5b8af0');
     gearBtn.addEventListener('mouseleave', () => gearBtn.style.color = '#444');
-    gearBtn.onclick = () => buildSettingsPanel(config, SHOW_UNITS);
+    gearBtn.onclick = () => openMarcSettingsPanel(SHOW_UNITS);
     headWrap.appendChild(gearBtn);
 
     // Status note + Update All button
@@ -921,10 +1113,21 @@ async function renderMarcProwess() {
         const updateAllBtn = makeUpdateBtn('◈ UPDATE ALL', '#5b8af0', async () => {
             updateAllBtn.textContent = '⌛ GENERATING...';
             updateAllBtn.disabled = true;
+            let batchSnapshot = null;
+            try {
+                batchSnapshot = await getFreshResolvedConfig();
+            } catch (e) {
+                new Notice(`[Marc Prowess] Config error: ${e.message}`, 6000);
+            }
+            if (!batchSnapshot) {
+                updateAllBtn.textContent = '✕ NO VALID CONFIG';
+                updateAllBtn.disabled = true;
+                return;
+            }
             let ok = 0;
             for (const stat of staleStats) {
                 updateAllBtn.textContent = `⌛ ${stat.toUpperCase()}...`;
-                if (await updateStat(stat)) ok++;
+                if (await updateStat(stat, batchSnapshot)) ok++;
             }
             await saveFile(CACHE_PATH, cache);
             if (ok > 0) {
@@ -935,10 +1138,18 @@ async function renderMarcProwess() {
                 updateAllBtn.disabled = false;
             }
         });
+        if (!hasValidAIConfig) updateAllBtn.disabled = true;
         headWrap.appendChild(updateAllBtn);
     }
 
     container.appendChild(headWrap);
+
+    if (!hasValidAIConfig) {
+        const cfgWarn = document.createElement('div');
+        cfgWarn.style.cssText = 'color:#f87171;font-size:0.68em;font-family:monospace;padding:4px 0 8px;';
+        cfgWarn.textContent = '⚠️ No valid AI provider/model configured in prowess_config.json';
+        container.appendChild(cfgWarn);
+    }
 
     // ── STAT SECTIONS ─────────────────────────────────────────
     for (const stat of ALL_STATS) {
@@ -963,7 +1174,18 @@ async function renderMarcProwess() {
             const singleBtn = makeUpdateBtn('↺ UPDATE', color, async () => {
                 singleBtn.textContent = '⌛';
                 singleBtn.disabled = true;
-                if (await updateStat(stat)) {
+                let singleSnapshot = null;
+                try {
+                    singleSnapshot = await getFreshResolvedConfig();
+                } catch (e) {
+                    new Notice(`[Marc Prowess] Config error: ${e.message}`, 6000);
+                }
+                if (!singleSnapshot) {
+                    singleBtn.textContent = '✕ NO CONFIG';
+                    singleBtn.disabled = true;
+                    return;
+                }
+                if (await updateStat(stat, singleSnapshot)) {
                     await saveFile(CACHE_PATH, cache);
                     new Notice(`[Marc Prowess] ${stat.toUpperCase()} updated.`, 3000);
                     renderMarcProwess();
@@ -972,6 +1194,7 @@ async function renderMarcProwess() {
                     singleBtn.disabled = false;
                 }
             });
+            if (!hasValidAIConfig) singleBtn.disabled = true;
             hdr.appendChild(singleBtn);
         }
         container.appendChild(hdr);

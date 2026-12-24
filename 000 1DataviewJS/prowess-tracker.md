@@ -34,8 +34,6 @@ const DEFAULT_SETTINGS = {
   blurAmount: 8,
   overlayOpacity: 0.75,
   accentColor: "#d4a853",
-  defaultApiProvider: "aistudio",
-  defaultModel: "gemini-2.5-flash",
   chaptersFolder: "Dataviewjs_Dependacies/ProwessTracker/data/Chapters",
   rawChaptersFolder: "Dataviewjs_Dependacies/ProwessTracker/data/RawChapters",
   charactersFolder: "Dataviewjs_Dependacies/ProwessTracker/data/Characters",
@@ -64,25 +62,123 @@ const TAB_CONFIG = [
 // SECTION 2: UTILITY FUNCTIONS
 // ═══════════════════════════════════════════════════════════════════════════════
 
+const SUPPORTED_PROVIDERS = ["aistudio", "groq", "openrouter"];
+
+function getValidModels(cfg, provider) {
+  const raw = cfg?.providers?.[provider]?.models;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(m => typeof m === "string" && m.trim().length > 0);
+}
+
+function getValidProviders(cfg) {
+  const providers = cfg?.providers;
+  if (!providers || typeof providers !== "object") return [];
+  return Object.keys(providers).filter(p =>
+    SUPPORTED_PROVIDERS.includes(p) &&
+    providers[p] && typeof providers[p] === "object" &&
+    getValidModels(cfg, p).length > 0
+  );
+}
+
+function resolveProviderModel(cfg) {
+  const validProviders = getValidProviders(cfg);
+  if (validProviders.length === 0) {
+    return { provider: "", model: "", models: [], validProviders: [], changed: false };
+  }
+  const provider = validProviders.includes(cfg?.activeProvider) ? cfg.activeProvider : validProviders[0];
+  const models = getValidModels(cfg, provider);
+  const model = models.includes(cfg?.activeModel) ? cfg.activeModel : models[0];
+  const changed = provider !== cfg?.activeProvider || model !== cfg?.activeModel;
+  return { provider, model, models, validProviders, changed };
+}
+
+function enqueueConfigOp(fn) {
+  const scope = (typeof window !== "undefined" && window) ? window : globalThis;
+  const prev = scope.__devourProwessConfigQueue || Promise.resolve();
+  const run = prev.catch(() => {}).then(fn);
+  scope.__devourProwessConfigQueue = run.catch(() => {});
+  return run;
+}
+
+async function readRawConfig() {
+  if (app.vault?.adapter && await app.vault.adapter.exists(PROWESS.configPath)) {
+    return JSON.parse(await app.vault.adapter.read(PROWESS.configPath));
+  }
+  const file = app.vault.getAbstractFileByPath(PROWESS.configPath);
+  if (!file) return null;
+  const content = await app.vault.read(file);
+  return JSON.parse(content);
+}
+
+async function writeRawConfig(updated) {
+  const data = JSON.stringify(updated, null, 2);
+  if (app.vault?.adapter) {
+    const idx = PROWESS.configPath.lastIndexOf("/");
+    if (idx !== -1) await ensureFolder(PROWESS.configPath.slice(0, idx));
+    await app.vault.adapter.write(PROWESS.configPath, data);
+  } else {
+    const file = app.vault.getAbstractFileByPath(PROWESS.configPath);
+    if (!file) throw new Error(`${PROWESS.configPath} not found`);
+    await app.vault.modify(file, data);
+  }
+}
+
 async function loadConfig() {
   try {
-    const file = app.vault.getAbstractFileByPath(PROWESS.configPath);
-    if (!file) return null;
-    const content = await app.vault.cachedRead(file);
-    return JSON.parse(content);
+    return await enqueueConfigOp(() => readRawConfig());
   } catch (e) {
     return null;
   }
 }
 
+function saveSharedSelection(requestedProvider, requestedModel) {
+  return enqueueConfigOp(async () => {
+    const latest = await readRawConfig();
+    if (!latest) return null;
+    const validProviders = getValidProviders(latest);
+    if (validProviders.length === 0) {
+      return { cfg: latest, resolved: resolveProviderModel(latest) };
+    }
+    const provider = validProviders.includes(requestedProvider)
+      ? requestedProvider
+      : (validProviders.includes(latest.activeProvider) ? latest.activeProvider : validProviders[0]);
+    const models = getValidModels(latest, provider);
+    const model = models.includes(requestedModel)
+      ? requestedModel
+      : (models.includes(latest.activeModel) ? latest.activeModel : models[0]);
+    const changed = latest.activeProvider !== provider || latest.activeModel !== model;
+    const updated = { ...latest, activeProvider: provider, activeModel: model };
+    if (changed) await writeRawConfig(updated);
+    return { cfg: updated, resolved: { provider, model, models, validProviders, changed: false } };
+  });
+}
+
+async function getFreshResolvedConfig() {
+  return enqueueConfigOp(async () => {
+    const cfg = await readRawConfig();
+    if (!cfg) return null;
+    const resolved = resolveProviderModel(cfg);
+    if (!resolved.provider || !resolved.model) return { cfg, resolved };
+    if (resolved.changed) {
+      const updated = { ...cfg, activeProvider: resolved.provider, activeModel: resolved.model };
+      await writeRawConfig(updated);
+      return { cfg: updated, resolved: { ...resolved, changed: false } };
+    }
+    return { cfg, resolved };
+  });
+}
+
 async function loadSettings() {
   try {
     const file = app.vault.getAbstractFileByPath(PROWESS.settingsPath);
-    if (!file) return DEFAULT_SETTINGS;
+    if (!file) return { ...DEFAULT_SETTINGS };
     const content = await app.vault.read(file);
-    return { ...DEFAULT_SETTINGS, ...JSON.parse(content) };
+    const parsed = JSON.parse(content);
+    delete parsed.defaultApiProvider;
+    delete parsed.defaultModel;
+    return { ...DEFAULT_SETTINGS, ...parsed };
   } catch (e) {
-    return DEFAULT_SETTINGS;
+    return { ...DEFAULT_SETTINGS };
   }
 }
 
@@ -506,7 +602,7 @@ async function callAI(provider, model, prompt, config) {
       break;
     }
     default:
-      throw new Error(`Unknown provider: ${provider}`);
+      throw new Error(`Unsupported provider: ${provider}`);
   }
   const response = await fetch(url, {
     method: "POST",
@@ -1135,15 +1231,17 @@ async function renderCharactersTab(contentArea) {
 
 async function openChapterSubmissionModal(container) {
   const settings = await loadSettings();
-  const config = await loadConfig();
+  const freshCfg = await getFreshResolvedConfig();
+  let config = freshCfg?.cfg || null;
+  let resolved = freshCfg?.resolved || resolveProviderModel(config);
 
-  const providerOptions = Object.keys(config?.providers || {}).map(p =>
-    `<option value="${p}" ${p === (settings.defaultApiProvider || config?.activeProvider) ? "selected" : ""}>${p}</option>`
+  const activeProvider = resolved.provider;
+  const models = resolved.models;
+  const activeModel = resolved.model;
+
+  const providerOptions = resolved.validProviders.map(p =>
+    `<option value="${p}" ${p === activeProvider ? "selected" : ""}>${p}</option>`
   ).join("");
-
-  const activeProvider = settings.defaultApiProvider || config?.activeProvider || "aistudio";
-  const models = config?.providers?.[activeProvider]?.models || [];
-  const activeModel = settings.defaultModel || config?.activeModel || models[0] || "";
 
   const modelOptions = models.map(m =>
     `<option value="${m}" ${m === activeModel ? "selected" : ""}>${m}</option>`
@@ -1242,6 +1340,7 @@ async function openChapterSubmissionModal(container) {
             <select id="api-model">${modelOptions}</select>
           </div>
         </div>
+        <div id="api-config-warning" class="prowess-config-warning" style="display:none;color:#f87171;font-size:12px;margin-top:6px;"></div>
       </div>
 
       <div class="prowess-actions">
@@ -1279,11 +1378,66 @@ async function openChapterSubmissionModal(container) {
   // Provider change
   const providerSelect = modal.body.querySelector("#api-provider");
   const modelSelect = modal.body.querySelector("#api-model");
+  const submitBtn = modal.body.querySelector("#submit-chapter");
+  const configWarnEl = modal.body.querySelector("#api-config-warning");
+  let selectionSeq = 0;
+  let intendedProvider = resolved.provider;
 
-  providerSelect?.addEventListener("change", () => {
-    const newProvider = providerSelect.value;
-    const newModels = config?.providers?.[newProvider]?.models || [];
-    modelSelect.innerHTML = newModels.map(m => `<option value="${m}">${m}</option>`).join("");
+  const syncSubmitConfigUI = (res) => {
+    const usable = Boolean(res.provider && res.model);
+    if (providerSelect) providerSelect.disabled = res.validProviders.length === 0;
+    if (modelSelect) modelSelect.disabled = res.models.length === 0;
+    if (submitBtn) submitBtn.disabled = !usable;
+    if (configWarnEl) {
+      configWarnEl.style.display = usable ? "none" : "block";
+      configWarnEl.textContent = usable ? "" : "No valid AI provider/model configured in prowess_config.json";
+    }
+  };
+  syncSubmitConfigUI(resolved);
+
+  providerSelect?.addEventListener("change", async () => {
+    const mySeq = ++selectionSeq;
+    const wantedProvider = providerSelect.value;
+    const wantedModel = modelSelect?.value || "";
+    intendedProvider = wantedProvider;
+    try {
+      const saved = await saveSharedSelection(wantedProvider, wantedModel);
+      if (mySeq !== selectionSeq || !saved) return;
+      config = saved.cfg;
+      resolved = saved.resolved;
+      intendedProvider = resolved.provider;
+      providerSelect.innerHTML = resolved.validProviders.map(p =>
+        `<option value="${p}" ${p === resolved.provider ? "selected" : ""}>${p}</option>`
+      ).join("");
+      providerSelect.value = resolved.provider;
+      if (modelSelect) {
+        modelSelect.innerHTML = resolved.models.map(m =>
+          `<option value="${m}" ${m === resolved.model ? "selected" : ""}>${m}</option>`
+        ).join("");
+        modelSelect.value = resolved.model;
+      }
+      syncSubmitConfigUI(resolved);
+    } catch (e) {
+      if (mySeq !== selectionSeq) return;
+      showToast(container, `Config save failed: ${e.message}`, "error");
+    }
+  });
+  modelSelect?.addEventListener("change", async () => {
+    const mySeq = ++selectionSeq;
+    const wantedProvider = intendedProvider || providerSelect?.value || "";
+    const wantedModel = modelSelect.value;
+    if (!wantedProvider || !wantedModel) return;
+    try {
+      const saved = await saveSharedSelection(wantedProvider, wantedModel);
+      if (mySeq !== selectionSeq || !saved) return;
+      config = saved.cfg;
+      resolved = saved.resolved;
+      intendedProvider = resolved.provider;
+      syncSubmitConfigUI(resolved);
+    } catch (e) {
+      if (mySeq !== selectionSeq) return;
+      showToast(container, `Config save failed: ${e.message}`, "error");
+    }
   });
 
   // Select all / none
@@ -1369,12 +1523,16 @@ async function openChapterSubmissionModal(container) {
 
 async function processChapter(container, text, options, provider, model, existingData = null, isContinuation = false) {
   const loader = showLoading(container, "Analyzing chapter with AI...");
-  const config = await loadConfig();
-  const settings = await loadSettings();
 
   try {
+    const fresh = await getFreshResolvedConfig();
+    const config = fresh?.cfg || null;
+    const activeProvider = fresh?.resolved?.provider || "";
+    const activeModel = fresh?.resolved?.model || "";
+    if (!activeProvider || !activeModel) throw new Error("No valid AI provider/model configured in prowess_config.json");
+    const settings = await loadSettings();
     const prompt = buildPrompt(text, options, false, null, settings);
-    const result = await callAI(provider, model, prompt, config);
+    const result = await callAI(activeProvider, activeModel, prompt, config);
 
     hideLoading(loader);
 
@@ -1439,16 +1597,30 @@ async function processSplitChapter(container, text, options, provider, model, pa
     segments.push(text.substring(start, splitPoint));
   }
 
+  let batchFresh = null;
+  try {
+    batchFresh = await getFreshResolvedConfig();
+  } catch (e) {
+    showToast(container, `Config error: ${e.message}`, "error");
+    return;
+  }
+  const batchConfig = batchFresh?.cfg || null;
+  const batchProvider = batchFresh?.resolved?.provider || "";
+  const batchModel = batchFresh?.resolved?.model || "";
+  if (!batchProvider || !batchModel) {
+    showToast(container, "No valid AI provider/model configured in prowess_config.json", "error");
+    return;
+  }
+
   let accumulatedData = null;
 
   for (let i = 0; i < segments.length; i++) {
     const segmentLoader = showLoading(container, `Analyzing part ${i + 1} of ${parts}...`);
 
     try {
-      const config = await loadConfig();
       const settings = await loadSettings();
       const prompt = buildPrompt(segments[i], options, false, null, settings);
-      const result = await callAI(provider, model, prompt, config);
+      const result = await callAI(batchProvider, batchModel, prompt, batchConfig);
 
       hideLoading(segmentLoader);
 
@@ -1772,7 +1944,9 @@ async function renderChapterDetailPage(container, chData, filePath) {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 async function openValidationModal(container, chData, filePath) {
-  const config = await loadConfig();
+  const freshCfg = await getFreshResolvedConfig();
+  let config = freshCfg?.cfg || null;
+  let resolved = freshCfg?.resolved || resolveProviderModel(config);
   const settings = await loadSettings();
 
   const rawPath = `${PROWESS.rawChaptersFolder}/chapter_${String(chData.chapterNumber).padStart(3, "0")}.txt`;
@@ -1800,11 +1974,11 @@ async function openValidationModal(container, chData, filePath) {
     </label>
   `).join("");
 
-  const provider = settings.defaultApiProvider || config?.activeProvider || "aistudio";
-  const models = config?.providers?.[provider]?.models || [];
-  const model = settings.defaultModel || config?.activeModel || models[0] || "";
+  const provider = resolved.provider;
+  const models = resolved.models;
+  const model = resolved.model;
 
-  const providerOptions = Object.keys(config?.providers || {}).map(p =>
+  const providerOptions = resolved.validProviders.map(p =>
     `<option value="${p}" ${p === provider ? "selected" : ""}>${p}</option>`
   ).join("");
 
@@ -1830,6 +2004,7 @@ async function openValidationModal(container, chData, filePath) {
           <select id="validate-model">${modelOptions}</select>
         </div>
       </div>
+      <div id="validate-config-warning" class="prowess-config-warning" style="display:none;color:#f87171;font-size:12px;margin-top:6px;"></div>
       <div class="prowess-actions">
         <button class="prowess-btn primary" id="run-validation">Run Validation</button>
       </div>
@@ -1840,9 +2015,66 @@ async function openValidationModal(container, chData, filePath) {
 
   const providerSelect = modal.body.querySelector("#validate-provider");
   const modelSelect = modal.body.querySelector("#validate-model");
-  providerSelect?.addEventListener("change", () => {
-    const newModels = config?.providers?.[providerSelect.value]?.models || [];
-    modelSelect.innerHTML = newModels.map(m => `<option value="${m}">${m}</option>`).join("");
+  const runValidationBtn = modal.body.querySelector("#run-validation");
+  const configWarnEl = modal.body.querySelector("#validate-config-warning");
+  let selectionSeq = 0;
+  let intendedProvider = resolved.provider;
+
+  const syncValConfigUI = (res) => {
+    const usable = Boolean(res.provider && res.model);
+    if (providerSelect) providerSelect.disabled = res.validProviders.length === 0;
+    if (modelSelect) modelSelect.disabled = res.models.length === 0;
+    if (runValidationBtn) runValidationBtn.disabled = !usable;
+    if (configWarnEl) {
+      configWarnEl.style.display = usable ? "none" : "block";
+      configWarnEl.textContent = usable ? "" : "No valid AI provider/model configured in prowess_config.json";
+    }
+  };
+  syncValConfigUI(resolved);
+
+  providerSelect?.addEventListener("change", async () => {
+    const mySeq = ++selectionSeq;
+    const wantedProvider = providerSelect.value;
+    const wantedModel = modelSelect?.value || "";
+    intendedProvider = wantedProvider;
+    try {
+      const saved = await saveSharedSelection(wantedProvider, wantedModel);
+      if (mySeq !== selectionSeq || !saved) return;
+      config = saved.cfg;
+      resolved = saved.resolved;
+      intendedProvider = resolved.provider;
+      providerSelect.innerHTML = resolved.validProviders.map(p =>
+        `<option value="${p}" ${p === resolved.provider ? "selected" : ""}>${p}</option>`
+      ).join("");
+      providerSelect.value = resolved.provider;
+      if (modelSelect) {
+        modelSelect.innerHTML = resolved.models.map(m =>
+          `<option value="${m}" ${m === resolved.model ? "selected" : ""}>${m}</option>`
+        ).join("");
+        modelSelect.value = resolved.model;
+      }
+      syncValConfigUI(resolved);
+    } catch (e) {
+      if (mySeq !== selectionSeq) return;
+      showToast(container, `Config save failed: ${e.message}`, "error");
+    }
+  });
+  modelSelect?.addEventListener("change", async () => {
+    const mySeq = ++selectionSeq;
+    const wantedProvider = intendedProvider || providerSelect?.value || "";
+    const wantedModel = modelSelect.value;
+    if (!wantedProvider || !wantedModel) return;
+    try {
+      const saved = await saveSharedSelection(wantedProvider, wantedModel);
+      if (mySeq !== selectionSeq || !saved) return;
+      config = saved.cfg;
+      resolved = saved.resolved;
+      intendedProvider = resolved.provider;
+      syncValConfigUI(resolved);
+    } catch (e) {
+      if (mySeq !== selectionSeq) return;
+      showToast(container, `Config save failed: ${e.message}`, "error");
+    }
   });
 
   modal.body.querySelector("#run-validation")?.addEventListener("click", async () => {
@@ -1863,12 +2095,16 @@ async function openValidationModal(container, chData, filePath) {
 
 async function runValidationAndShowDiff(container, existingData, filePath, chapterText, options, provider, model) {
   const loader = showLoading(container, "Running AI validation...");
-  const config = await loadConfig();
-  const settings = await loadSettings();
 
   try {
+    const fresh = await getFreshResolvedConfig();
+    const config = fresh?.cfg || null;
+    const activeProvider = fresh?.resolved?.provider || "";
+    const activeModel = fresh?.resolved?.model || "";
+    if (!activeProvider || !activeModel) throw new Error("No valid AI provider/model configured in prowess_config.json");
+    const settings = await loadSettings();
     const prompt = buildPrompt(chapterText, options, true, existingData, settings);
-    const newData = await callAI(provider, model, prompt, config);
+    const newData = await callAI(activeProvider, activeModel, prompt, config);
     hideLoading(loader);
     if (!newData) throw new Error("Empty validation response");
     openDiffModal(container, existingData, newData, options, filePath);
@@ -2113,9 +2349,9 @@ async function openContinuationModal(container, chData, filePath) {
     modal.close();
     const allOptions = {};
     Object.keys(EXTRACTION_OPTIONS).forEach(k => allOptions[k] = true);
-    const provider = settings.defaultApiProvider || config?.activeProvider || "aistudio";
-    const models = config?.providers?.[provider]?.models || [];
-    const model = settings.defaultModel || models[0] || "";
+    const freshCont = await getFreshResolvedConfig();
+    const provider = freshCont?.resolved?.provider || "";
+    const model = freshCont?.resolved?.model || "";
     await processChapter(container, text, allOptions, provider, model, chData, true);
   });
 }
@@ -3711,11 +3947,11 @@ async function initProwessTracker() {
         <p>Create <code>Dataviewjs_Dependacies/Shared/config/prowess_config.json</code> with your API keys.</p>
         <pre>${JSON.stringify({
           activeProvider: "aistudio",
-          activeModel: "gemini-2.5-flash",
+          activeModel: "<model-id>",
           providers: {
-            aistudio: { key: "YOUR_KEY", models: ["gemini-2.5-flash", "gemini-2.5-pro"] },
-            groq: { key: "YOUR_KEY", models: ["llama-3.3-70b-versatile"] },
-            openrouter: { key: "YOUR_KEY", models: ["deepseek/deepseek-v3"] },
+            aistudio: { key: "YOUR_KEY", models: ["<model-id>"] },
+            groq: { key: "YOUR_KEY", models: ["<model-id>"] },
+            openrouter: { key: "YOUR_KEY", models: ["<model-id>"] },
           }
         }, null, 2)}</pre>
       </div>
