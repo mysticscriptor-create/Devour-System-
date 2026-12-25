@@ -1,0 +1,9 @@
+{
+  "id": "mobile-explorer-toolbar",
+  "name": "Mobile Explorer Toolbar",
+  "version": "1.0.0",
+  "minAppVersion": "1.11.0",
+  "description": "Adds Settings, New Note, New Folder, Collapse/Expand All, and mirrored File Explorer plugin icons directly onto the Obsidian Mobile left-drawer bottom strip.",
+  "author": "Custom Vault",
+  "isDesktopOnly": false
+}

@@ -1,26 +1,27 @@
 /* =====================================================================
-   OBSIDIAN MOBILE FILE EXPLORER — SHARED BOTTOM ROW (REVISION 9)
+   OBSIDIAN MOBILE FILE EXPLORER — BOTTOM STRIP TOOLBAR (REVISION 10)
    Target: Obsidian Mobile 1.16.2 (Android 11 WebView / legacy mode)
-   Single clean transparent bottom row:
-   [ 📁 FILES ]                      [ Red gear ]  [ ... ]  [ ⚙ ]
+   Companion plugin: Plugins/mobile-explorer-toolbar
 
-   What changed in Obsidian 1.16.2 (confirmed via stock screenshot):
-   - Obsidian moved New note / New folder / Collapse / Sort into the
-     circular "..." (More options) button next to FILES.
-   - The Settings gear (⚙) still lives in .workspace-sidedock-vault-profile
-     alongside the vault name & file/word counts.
-   - Your red gear-with-arrows button is the only item left in
-     .nav-buttons-container (added by a plugin).
+   Single solid bottom strip with a subtle upward elevation shadow
+   (NO white gradient fade from below):
+   [ 📁 FILES ]     [ Red gear ] [ ⚙ ] [ 📝 ] [ 📁+ ] [ >< ] [ ... ]
 
-   Revision 9 fixes vs Revision 8:
-   - Rescues the Settings gear (⚙) from .workspace-sidedock-vault-profile
-     while keeping the vault name & file/word counts hidden.
-   - Keeps the "..." (More options) button visible and lowers the bottom
-     fade (::after) to z-index: 10 so it can never cover any button.
-   - Places all 4 real 1.16.2 controls cleanly on one transparent row
-     with no overlapping slots and no white pill backgrounds.
-   - Keeps Android 11 touch scrolling fixed (no `contain: none` or
-     `overflow: visible` on File Explorer scroll ancestors).
+   Revision 10 changes vs Revision 9:
+   - Removes ALL bottom white gradients / fade masks (both our old
+     ::after gradient and Obsidian 1.16.2's native fade masks).
+   - Replaces the fade with a solid bottom strip + subtle top border
+     and tiny upward elevation shadow (z-index: 20, strictly above the
+     scrolling list and strictly below every button).
+   - Places the real "..." (More options) button at the far right edge
+     (Slot 1) at full crisp opacity.
+   - Styles the companion plugin's `.met-explorer-actions` icons
+     (mirrored plugin icon + Settings, New Note, New Folder, Collapse
+     All) right beside "..." on the same strip.
+   - Keeps CSS-only fallback when the plugin isn't enabled yet
+     (rescues `.nav-header` overflow so the red gear can render without
+     touching scroll ancestors).
+   - Preserves Android 11 touch scrolling on `.nav-files-container`.
    ===================================================================== */
 
 /* =====================================================================
@@ -28,12 +29,12 @@
    ===================================================================== */
 
 body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view) .workspace-drawer.mod-left {
-    --file-toolbar-edge: max(var(--safe-area-inset-left, 0px), 12px);
-    --file-toolbar-bottom: calc(max(var(--safe-area-inset-bottom, 0px), 8px) + 6px);
-    --file-toolbar-button-size: 38px;
-    --file-toolbar-gap: 4px;
+    --file-toolbar-edge: max(var(--safe-area-inset-left, 0px), 10px);
+    --file-toolbar-bottom: calc(max(var(--safe-area-inset-bottom, 0px), 6px) + 4px);
+    --file-toolbar-button-size: 36px;
+    --file-toolbar-gap: 2px;
     --file-toolbar-height: 44px;
-    --file-toolbar-fade-height: calc(var(--file-toolbar-bottom) + var(--file-toolbar-height) + 26px);
+    --file-toolbar-strip-height: calc(var(--file-toolbar-bottom) + var(--file-toolbar-height) + 6px);
 }
 
 /* Common positioning reference + bounded flex column so scrolling never locks. */
@@ -47,9 +48,12 @@ body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
     min-height: 0 !important;
     overflow: hidden !important;
     padding-bottom: 0 !important;
+    --view-bottom-fade-mask: none !important;
 }
 
-/* Soft bottom fade behind the row (z-index: 10 so it NEVER covers buttons). */
+/* Solid bottom strip with a subtle top hairline + tiny elevation shadow.
+   NO gradient anywhere. z-index: 20 stays above scrolling rows (z-index: 1)
+   and below all interactive buttons (z-index: 1005–1006). */
 body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
 .workspace-drawer.mod-left .workspace-drawer-inner::after {
     content: "" !important;
@@ -57,18 +61,62 @@ body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
     left: 0 !important;
     right: 0 !important;
     bottom: 0 !important;
-    height: var(--file-toolbar-fade-height) !important;
-    background: linear-gradient(
-        to top,
-        var(--background-primary) 0%,
-        var(--background-primary) 54%,
-        transparent 100%
-    ) !important;
+    height: var(--file-toolbar-strip-height) !important;
+    background: var(--background-primary) !important;
+    background-image: none !important;
+    border-top: 1px solid color-mix(in srgb, var(--background-modifier-border) 60%, transparent) !important;
+    box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.08) !important;
     pointer-events: none !important;
-    z-index: 10 !important;
+    z-index: 20 !important;
 }
 
-/* Hide vault title, word/file counts & header chrome — WITHOUT killing buttons. */
+/* Strip Obsidian 1.16.2's own bottom white fade / mask gradients. */
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-drawer-inner,
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-drawer-active-tab-container,
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-drawer-tab-container,
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-drawer-active-tab-content,
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-leaf-content[data-type="file-explorer"],
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-leaf-content[data-type="file-explorer"] > .view-content,
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .nav-files-container {
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
+    --view-bottom-fade-mask: none !important;
+}
+
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-drawer-active-tab-container::after,
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-drawer-tab-container::after,
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-drawer-active-tab-content::after,
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-leaf-content[data-type="file-explorer"]::after,
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-leaf-content[data-type="file-explorer"] > .view-content::after,
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .nav-files-container::after,
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-drawer-header::after,
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-sidedock-vault-profile::after,
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .nav-buttons-container::after {
+    content: none !important;
+    display: none !important;
+    background: none !important;
+    background-image: none !important;
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
+}
+
+/* Collapse vault header & vault profile chrome WITHOUT destroying buttons. */
 body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
 .workspace-drawer.mod-left .workspace-drawer-header,
 body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
@@ -81,57 +129,32 @@ body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
     padding: 0 !important;
     border: 0 !important;
     background: transparent !important;
+    background-image: none !important;
     box-shadow: none !important;
     overflow: visible !important;
     visibility: hidden !important;
     pointer-events: none !important;
 }
 
-/* Keep the Settings gear (⚙) visible & pinned at the far bottom-right (Slot 1). */
+/* When companion plugin is active, suppress the original duplicate icons cleanly
+   (visibility: hidden keeps their DOM & computed colors readable for mirroring). */
 body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
-.workspace-drawer.mod-left .workspace-sidedock-vault-profile .clickable-icon[aria-label*="setting" i],
+.workspace-drawer.mod-left.met-has-explorer-toolbar .workspace-sidedock-vault-profile,
 body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
-.workspace-drawer.mod-left .workspace-sidedock-vault-profile button[aria-label*="setting" i],
-body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
-.workspace-drawer.mod-left .workspace-drawer-header .clickable-icon[aria-label*="setting" i],
-body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
-.workspace-drawer.mod-left .workspace-drawer-header button[aria-label*="setting" i],
-body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
-.workspace-drawer.mod-left .workspace-sidedock-vault-profile-actions .clickable-icon,
-body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
-.workspace-drawer.mod-left .workspace-sidedock-vault-profile .workspace-drawer-header-icon {
+.workspace-drawer.mod-left.met-has-explorer-toolbar
+.workspace-leaf-content[data-type="file-explorer"] .nav-buttons-container {
+    visibility: hidden !important;
+    pointer-events: none !important;
+    width: 0 !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
     position: absolute !important;
-    inset: auto var(--file-toolbar-edge) var(--file-toolbar-bottom) auto !important;
-    width: var(--file-toolbar-button-size) !important;
-    min-width: var(--file-toolbar-button-size) !important;
-    height: var(--file-toolbar-height) !important;
-    min-height: var(--file-toolbar-height) !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    background: transparent !important;
-    background-color: transparent !important;
-    border: 0 !important;
-    border-radius: 8px !important;
-    box-shadow: none !important;
-    visibility: visible !important;
-    pointer-events: auto !important;
-    opacity: 1 !important;
-    z-index: 1006 !important;
-}
-
-body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
-.workspace-drawer.mod-left .workspace-sidedock-vault-profile .clickable-icon svg,
-body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
-.workspace-drawer.mod-left .workspace-drawer-header .clickable-icon[aria-label*="setting" i] svg {
-    width: 22px !important;
-    height: 22px !important;
+    left: -9999px !important;
 }
 
 /* ---------------------------------------------------------------------
-   1. FILES selector — transparent, bottom-left, no collapsed chevron
+   1. FILES selector — bottom-left on the strip, no collapsed chevron
    --------------------------------------------------------------------- */
 body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
 .workspace-drawer.mod-left .workspace-drawer-tab-options {
@@ -139,7 +162,7 @@ body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
     inset: auto auto var(--file-toolbar-bottom) var(--file-toolbar-edge) !important;
     width: auto !important;
     min-width: 0 !important;
-    max-width: 44% !important;
+    max-width: 38% !important;
     height: var(--file-toolbar-height) !important;
     min-height: var(--file-toolbar-height) !important;
     margin: 0 !important;
@@ -149,8 +172,10 @@ body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
     background: transparent !important;
     border: 0 !important;
     box-shadow: none !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
     opacity: 1 !important;
-    z-index: 1005 !important;
+    z-index: 1006 !important;
 }
 
 body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
@@ -181,7 +206,7 @@ body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
     height: var(--file-toolbar-height) !important;
     min-height: var(--file-toolbar-height) !important;
     margin: 0 !important;
-    padding: 0 6px !important;
+    padding: 0 4px !important;
     border: 0 !important;
     border-radius: 10px !important;
     background: transparent !important;
@@ -211,7 +236,7 @@ body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
 }
 
 /* ---------------------------------------------------------------------
-   2. Expanded FILES selector popup (opens upward cleanly)
+   2. Expanded FILES selector popup (opens upward cleanly above strip)
    --------------------------------------------------------------------- */
 body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
 .workspace-drawer.mod-left .workspace-drawer-tab-options.is-collapsed .workspace-drawer-tab-options-list {
@@ -238,7 +263,7 @@ body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
     left: 0 !important;
     right: auto !important;
     top: auto !important;
-    bottom: calc(100% + 8px) !important;
+    bottom: calc(100% + 12px) !important;
     width: max-content !important;
     min-width: min(240px, calc(100vw - var(--file-toolbar-edge) - var(--file-toolbar-edge))) !important;
     max-width: calc(100vw - var(--file-toolbar-edge) - var(--file-toolbar-edge)) !important;
@@ -295,7 +320,7 @@ body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
 }
 
 /* ---------------------------------------------------------------------
-   3. More options ("...") button — transparent, Slot 2 (left of Settings)
+   3. Real "..." (More options) button — far right (Slot 1), full opacity
    --------------------------------------------------------------------- */
 body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
 .workspace-drawer.mod-left .workspace-drawer-header .clickable-icon[aria-label*="more" i],
@@ -310,7 +335,7 @@ body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
 body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
 .workspace-drawer.mod-left .workspace-drawer-tab-container [aria-label="More options"] {
     position: absolute !important;
-    inset: auto calc(var(--file-toolbar-edge) + var(--file-toolbar-button-size) + var(--file-toolbar-gap)) var(--file-toolbar-bottom) auto !important;
+    inset: auto var(--file-toolbar-edge) var(--file-toolbar-bottom) auto !important;
     width: var(--file-toolbar-button-size) !important;
     min-width: var(--file-toolbar-button-size) !important;
     height: var(--file-toolbar-height) !important;
@@ -325,15 +350,186 @@ body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
     border: 0 !important;
     border-radius: 8px !important;
     box-shadow: none !important;
+    color: var(--icon-color) !important;
     visibility: visible !important;
     pointer-events: auto !important;
+    opacity: 1 !important;
+    z-index: 1006 !important;
+}
+
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-drawer-header .clickable-icon[aria-label*="more" i] svg,
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-drawer-tab-options + .clickable-icon svg,
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-drawer-active-tab-container [aria-label="More options"] svg {
+    width: 21px !important;
+    height: 21px !important;
+    opacity: 1 !important;
+}
+
+/* ---------------------------------------------------------------------
+   4. Companion plugin strip icons (.met-explorer-actions)
+      [mirrored plugin icon] [Settings] [New Note] [New Folder] [Collapse]
+      Seated immediately left of "..." on the same bottom strip.
+   --------------------------------------------------------------------- */
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .met-explorer-actions {
+    position: absolute !important;
+    inset: auto calc(var(--file-toolbar-edge) + var(--file-toolbar-button-size) + var(--file-toolbar-gap)) var(--file-toolbar-bottom) auto !important;
+    height: var(--file-toolbar-height) !important;
+    min-height: var(--file-toolbar-height) !important;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+    flex-wrap: nowrap !important;
+    gap: var(--file-toolbar-gap) !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+    opacity: 1 !important;
+    z-index: 1006 !important;
+}
+
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .met-explorer-actions .met-explorer-btn {
+    flex: 0 0 var(--file-toolbar-button-size) !important;
+    width: var(--file-toolbar-button-size) !important;
+    min-width: var(--file-toolbar-button-size) !important;
+    max-width: var(--file-toolbar-button-size) !important;
+    height: var(--file-toolbar-height) !important;
+    min-height: var(--file-toolbar-height) !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    background: transparent !important;
+    background-color: transparent !important;
+    border: 0 !important;
+    border-radius: 8px !important;
+    box-shadow: none !important;
+    color: var(--icon-color);
+    opacity: 1 !important;
+    -webkit-tap-highlight-color: transparent;
+}
+
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .met-explorer-actions .met-explorer-btn:active {
+    background: var(--background-modifier-hover) !important;
+}
+
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .met-explorer-actions .met-explorer-btn svg {
+    width: 21px !important;
+    height: 21px !important;
+}
+
+/* ---------------------------------------------------------------------
+   5. CSS-only fallback (before Mobile Explorer Toolbar plugin is enabled)
+      Rescue Settings gear (Slot 2) & red gear (Slot 3) safely without
+      adding `contain: none` / `overflow: visible` to scroll ancestors.
+   --------------------------------------------------------------------- */
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left:not(.met-has-explorer-toolbar) .workspace-sidedock-vault-profile .clickable-icon[aria-label*="setting" i],
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left:not(.met-has-explorer-toolbar) .workspace-sidedock-vault-profile button[aria-label*="setting" i],
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left:not(.met-has-explorer-toolbar) .workspace-drawer-header .clickable-icon[aria-label*="setting" i],
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left:not(.met-has-explorer-toolbar) .workspace-sidedock-vault-profile-actions .clickable-icon {
+    position: absolute !important;
+    inset: auto calc(var(--file-toolbar-edge) + var(--file-toolbar-button-size) + var(--file-toolbar-gap)) var(--file-toolbar-bottom) auto !important;
+    width: var(--file-toolbar-button-size) !important;
+    min-width: var(--file-toolbar-button-size) !important;
+    height: var(--file-toolbar-height) !important;
+    min-height: var(--file-toolbar-height) !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 8px !important;
+    box-shadow: none !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+    opacity: 1 !important;
+    z-index: 1006 !important;
+}
+
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left:not(.met-has-explorer-toolbar)
+.workspace-leaf-content[data-type="file-explorer"] .nav-header {
+    position: static !important;
+    transform: none !important;
+    overflow: visible !important;
+    flex: 0 0 auto !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+}
+
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left:not(.met-has-explorer-toolbar)
+.workspace-leaf-content[data-type="file-explorer"] .nav-buttons-container {
+    position: absolute !important;
+    inset: auto calc(var(--file-toolbar-edge) + (var(--file-toolbar-button-size) + var(--file-toolbar-gap)) * 2) var(--file-toolbar-bottom) auto !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: calc(100% - 190px) !important;
+    height: var(--file-toolbar-height) !important;
+    min-height: var(--file-toolbar-height) !important;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+    flex-wrap: nowrap !important;
+    gap: var(--file-toolbar-gap) !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    border: 0 !important;
+    background: transparent !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    transform: none !important;
     opacity: 1 !important;
     z-index: 1005 !important;
 }
 
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left:not(.met-has-explorer-toolbar)
+.nav-buttons-container .nav-action-button.ui-tweaker-explorer-button-hidden {
+    display: none !important;
+}
+
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left:not(.met-has-explorer-toolbar)
+.workspace-leaf-content[data-type="file-explorer"] .nav-buttons-container .nav-action-button:not(.ui-tweaker-explorer-button-hidden) {
+    flex: 0 0 var(--file-toolbar-button-size) !important;
+    width: var(--file-toolbar-button-size) !important;
+    min-width: var(--file-toolbar-button-size) !important;
+    height: var(--file-toolbar-height) !important;
+    min-height: var(--file-toolbar-height) !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 8px !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
 /* ---------------------------------------------------------------------
-   4. Preserve scroll height + let .nav-buttons-container escape cleanly
-      No `contain: none` or `overflow: visible` on scroll ancestors.
+   6. Preserve Android 11 flex scroll sizing & keep rows below the strip
    --------------------------------------------------------------------- */
 body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
 .workspace-drawer.mod-left .workspace-drawer-active-tab-container,
@@ -363,95 +559,14 @@ body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
 }
 
 body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
-.workspace-drawer.mod-left .workspace-leaf-content[data-type="file-explorer"] .nav-header {
-    position: static !important;
-    transform: none !important;
-    flex: 0 0 auto !important;
-    height: 0 !important;
-    min-height: 0 !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    border: 0 !important;
-}
-
-/* Slot 3 (left of "..." and Settings): plugin action buttons (red gear, etc.). */
-body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
-.workspace-drawer.mod-left .workspace-leaf-content[data-type="file-explorer"] .nav-buttons-container {
-    position: absolute !important;
-    inset: auto calc(var(--file-toolbar-edge) + (var(--file-toolbar-button-size) + var(--file-toolbar-gap)) * 2) var(--file-toolbar-bottom) auto !important;
-    width: auto !important;
-    min-width: 0 !important;
-    max-width: calc(100% - 200px) !important;
-    height: var(--file-toolbar-height) !important;
-    min-height: var(--file-toolbar-height) !important;
-    display: flex !important;
-    flex-direction: row !important;
-    align-items: center !important;
-    justify-content: flex-end !important;
-    flex-wrap: nowrap !important;
-    gap: var(--file-toolbar-gap) !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    overflow: visible !important;
-    border: 0 !important;
-    background: transparent !important;
-    border-radius: 0 !important;
-    box-shadow: none !important;
-    transform: none !important;
-    opacity: 1 !important;
-    z-index: 1004 !important;
-}
-
-body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
-.workspace-drawer.mod-left .workspace-leaf-content[data-type="file-explorer"] .nav-buttons-container::after {
-    content: none !important;
-    display: none !important;
-    background: none !important;
-    -webkit-mask-image: none !important;
-    mask-image: none !important;
-}
-
-body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
-.workspace-drawer.mod-left .nav-buttons-container .nav-action-button.ui-tweaker-explorer-button-hidden,
-body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
-.workspace-drawer.mod-left .nav-buttons-container .nav-action-button.ui-tweaker-explorer-button-hidden.ui-tweaker-explorer-button-hidden {
-    display: none !important;
-}
-
-body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
-.workspace-drawer.mod-left .workspace-leaf-content[data-type="file-explorer"]
-.nav-buttons-container .nav-action-button:not(.ui-tweaker-explorer-button-hidden) {
-    flex: 0 0 var(--file-toolbar-button-size) !important;
-    width: var(--file-toolbar-button-size) !important;
-    min-width: var(--file-toolbar-button-size) !important;
-    max-width: var(--file-toolbar-button-size) !important;
-    height: var(--file-toolbar-height) !important;
-    min-height: var(--file-toolbar-height) !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    border: 0 !important;
-    border-radius: 8px !important;
-    background: transparent !important;
-    box-shadow: none !important;
-    text-shadow: none !important;
-    filter: none !important;
-}
-
-body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
-.workspace-drawer.mod-left .workspace-leaf-content[data-type="file-explorer"]
-.nav-buttons-container .nav-action-button svg {
-    width: 22px !important;
-    height: 22px !important;
-}
-
-/* Smooth touch scrolling on the File Explorer list. */
-body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
 .workspace-drawer.mod-left .workspace-drawer-active-tab-content {
     padding-bottom: 0 !important;
 }
 
 body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
 .workspace-drawer.mod-left .nav-files-container {
+    position: relative !important;
+    z-index: 1 !important;
     flex: 1 1 0% !important;
     min-height: 0 !important;
     height: auto !important;
@@ -460,13 +575,14 @@ body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
     -webkit-overflow-scrolling: touch !important;
     touch-action: pan-y !important;
     overscroll-behavior: contain !important;
-    padding-bottom: calc(68px + max(var(--safe-area-inset-bottom, 0px), 8px)) !important;
+    padding-bottom: calc(var(--file-toolbar-strip-height) + 14px) !important;
 }
 
-@media (max-width: 380px) {
+/* Narrow-phone spacing so FILES + red gear + 4 icons + "..." fit cleanly. */
+@media (max-width: 390px) {
     body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view) .workspace-drawer.mod-left {
         --file-toolbar-button-size: 34px;
-        --file-toolbar-gap: 2px;
+        --file-toolbar-gap: 1px;
         --file-toolbar-edge: max(var(--safe-area-inset-left, 0px), 8px);
     }
 }
