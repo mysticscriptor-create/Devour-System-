@@ -1,0 +1,121 @@
+/* =====================================================================
+   MOBILE PERF BOOST — Low-End Android Rendering Optimizations
+   Only active when `body` has the matching `mpb-*` class (mobile only).
+   Desktop is completely untouched unless enabled in plugin settings.
+   ===================================================================== */
+
+/* 1. Keep the mobile bottom navigation bar permanently visible while scrolling */
+body.mpb-pin-navbar .mobile-navbar:not(.workspace-drawer .mobile-navbar),
+body.mpb-pin-navbar .mobile-navbar.is-hidden:not(.workspace-drawer .mobile-navbar),
+body.mpb-pin-navbar .mobile-navbar.mod-hidden:not(.workspace-drawer .mobile-navbar) {
+  display: flex !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  transform: none !important;
+  translate: none !important;
+  pointer-events: auto !important;
+  transition: none !important;
+  animation: none !important;
+}
+
+/* 2. Disable built-in animations, transitions, fade-in/out & smooth scroll */
+body.mpb-no-animations *,
+body.mpb-no-animations *::before,
+body.mpb-no-animations *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+
+/* 3. Disable GPU-heavy backdrop-filter blurs and CSS filters */
+body.mpb-no-blur *,
+body.mpb-no-blur *::before,
+body.mpb-no-blur *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  filter: none !important;
+}
+
+/* 4. Disable box-shadow and text-shadow (huge GPU relief on older SoCs) */
+body.mpb-no-shadows *,
+body.mpb-no-shadows *::before,
+body.mpb-no-shadows *::after {
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+
+/* Optional: keep the tiny elevation shadow on the File Explorer bottom strip */
+body.mpb-no-shadows.mpb-keep-strip-shadow
+.workspace-drawer.mod-left .workspace-drawer-inner::after {
+  box-shadow: 0 -1px 5px rgba(0, 0, 0, 0.08) !important;
+}
+
+/* 5. Disable built-in fade masks & scroll-edge gradient overlays
+      (preserves solid background colors on folders, headings, callouts) */
+body.mpb-no-masks {
+  --view-top-fade-mask: none !important;
+  --view-bottom-fade-mask: none !important;
+}
+
+body.mpb-no-masks .cm-scroller,
+body.mpb-no-masks .markdown-source-view,
+body.mpb-no-masks .markdown-preview-view,
+body.mpb-no-masks .markdown-reading-view,
+body.mpb-no-masks .view-content,
+body.mpb-no-masks .view-header-title-container,
+body.mpb-no-masks .workspace-leaf-content,
+body.mpb-no-masks .workspace-drawer-inner,
+body.mpb-no-masks .nav-files-container,
+body.mpb-no-masks .nav-buttons-container {
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+  -webkit-mask: none !important;
+  mask: none !important;
+}
+
+body.mpb-no-masks .cm-scroller::before,
+body.mpb-no-masks .cm-scroller::after,
+body.mpb-no-masks .markdown-preview-view::before,
+body.mpb-no-masks .markdown-preview-view::after,
+body.mpb-no-masks .markdown-reading-view::before,
+body.mpb-no-masks .markdown-reading-view::after,
+body.mpb-no-masks .view-header-title-container::before,
+body.mpb-no-masks .view-header-title-container::after {
+  content: none !important;
+  display: none !important;
+  background: none !important;
+  background-image: none !important;
+}
+
+/* Strip decorative gradients on modals/popovers/headers while keeping flat color */
+body.mpb-no-masks .workspace-drawer-header,
+body.mpb-no-masks .mobile-navbar,
+body.mpb-no-masks .view-header,
+body.mpb-no-masks .modal,
+body.mpb-no-masks .menu,
+body.mpb-no-masks .popover,
+body.mpb-no-masks .suggestion-container,
+body.mpb-no-masks .sticky-headings-container {
+  background-image: none !important;
+}
+
+/* 6. Lighten Live Preview editor painting & eliminate redundant layer hints */
+body.mpb-fast-editor .cm-editor,
+body.mpb-fast-editor .cm-scroller,
+body.mpb-fast-editor .cm-content,
+body.mpb-fast-editor .cm-line {
+  will-change: auto !important;
+  background-attachment: scroll !important;
+}
+
+/* Disable subtle hover-only visual churn on touch devices */
+body.mpb-fast-editor .markdown-rendered img {
+  opacity: 1 !important;
+}
+
+/* 7. Optional Ultra-Flat mode (removes rounded-corner clipping everywhere) */
+body.mpb-ultra-flat *,
+body.mpb-ultra-flat *::before,
+body.mpb-ultra-flat *::after {
+  border-radius: 0 !important;
+}
