@@ -1,0 +1,474 @@
+/* =====================================================================
+   WORLD REFERENCE READER
+   Add as a NEW Obsidian CSS snippet. Do not replace existing snippets.
+
+   Scope: notes carrying `cssclasses: world-reference`.
+   Compatibility: designed to coexist with
+   `Aesthetic (jwel) Headers.css` and `A dataviewjs.css`.
+
+   This stylesheet changes presentation only. It does not hide Markdown
+   content, convert notes into generated pages, or require full-page-db.
+   ===================================================================== */
+
+/* ---------------------------------------------------------------------
+   1. LOCAL DESIGN TOKENS
+   Reuse the Jewel heading colours when that snippet is enabled; fall back
+   to Obsidian's active theme when it is not.
+   --------------------------------------------------------------------- */
+.markdown-preview-view.world-reference,
+.markdown-source-view.world-reference {
+  --wr-accent: var(--interactive-accent, #4f8f83);
+  --wr-accent-soft: rgba(79, 143, 131, 0.10);
+  --wr-accent-soft: color-mix(in srgb, var(--wr-accent) 11%, transparent);
+  --wr-border: var(--background-modifier-border, rgba(128, 128, 128, 0.24));
+  --wr-panel: var(--background-secondary, var(--background-primary));
+  --wr-panel-soft: var(--background-secondary-alt, var(--background-secondary));
+  --wr-text: var(--text-normal, inherit);
+  --wr-muted: var(--text-muted, #888);
+  --wr-h1: var(--theme-h1, var(--wr-accent));
+  --wr-h2: var(--theme-h2, var(--wr-accent));
+  --wr-h3: var(--theme-h3, var(--wr-accent));
+  --wr-h4: var(--theme-h4, var(--wr-accent));
+  --wr-h5: var(--theme-h5, var(--wr-accent));
+}
+
+/* ---------------------------------------------------------------------
+   2. READING CANVAS
+   Keep long reference documents readable without making the page feel
+   like a stack of oversized cards.
+   --------------------------------------------------------------------- */
+.markdown-preview-view.world-reference .markdown-preview-sizer,
+.markdown-preview-view.world-reference .markdown-rendered {
+  max-width: 900px !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+}
+
+.markdown-preview-view.world-reference .markdown-rendered {
+  color: var(--wr-text);
+  font-size: 0.97rem;
+  line-height: 1.68;
+  padding: 0 18px 42px;
+}
+
+.markdown-preview-view.world-reference .markdown-rendered p {
+  margin-top: 0.55em;
+  margin-bottom: 0.9em;
+  line-height: 1.68;
+}
+
+/* ---------------------------------------------------------------------
+   3. REFERENCE HEADINGS — OVERRIDES THE GLOBAL JEWEL HEADER TILES ONLY
+   Existing jewel colours remain; oversized backgrounds, thick borders,
+   shadows and large padding are removed inside reference notes.
+   --------------------------------------------------------------------- */
+.markdown-preview-view.world-reference .markdown-rendered h1,
+.markdown-preview-view.world-reference .markdown-rendered h2,
+.markdown-preview-view.world-reference .markdown-rendered h3,
+.markdown-preview-view.world-reference .markdown-rendered h4,
+.markdown-preview-view.world-reference .markdown-rendered h5 {
+  display: block !important;
+  width: auto !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  padding: 0 !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  text-shadow: none !important;
+  line-height: 1.3;
+  position: relative;
+}
+
+.markdown-preview-view.world-reference .markdown-rendered h1 {
+  color: var(--wr-h1) !important;
+  border: 0 !important;
+  border-bottom: 2px solid var(--wr-border) !important;
+  padding: 0 0 0.48em !important;
+  margin: 0.35em 0 1.15em !important;
+  font-size: clamp(1.65rem, 5vw, 2.15rem);
+  font-weight: 780;
+  letter-spacing: -0.025em;
+}
+
+.markdown-preview-view.world-reference .markdown-rendered h2 {
+  color: var(--wr-h2) !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--wr-border) !important;
+  padding: 0 0 0.35em !important;
+  margin: 2.1em 0 0.8em !important;
+  font-size: 1.38rem;
+  font-weight: 740;
+}
+
+.markdown-preview-view.world-reference .markdown-rendered h3 {
+  color: var(--wr-h3) !important;
+  border: 0 !important;
+  border-left: 3px solid var(--wr-h3) !important;
+  padding: 0.05em 0 0.05em 0.7em !important;
+  margin: 1.55em 0 0.55em !important;
+  font-size: 1.13rem;
+  font-weight: 700;
+}
+
+.markdown-preview-view.world-reference .markdown-rendered h4 {
+  color: var(--wr-h4) !important;
+  border: 0 !important;
+  padding: 0 !important;
+  margin: 1.25em 0 0.4em !important;
+  font-size: 1rem;
+  font-weight: 720;
+}
+
+.markdown-preview-view.world-reference .markdown-rendered h5 {
+  color: var(--wr-h5) !important;
+  border: 0 !important;
+  padding: 0 !important;
+  margin: 1.05em 0 0.35em !important;
+  font-size: 0.91rem;
+  font-weight: 750;
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
+}
+
+.markdown-preview-view.world-reference .markdown-rendered h6 {
+  color: var(--wr-muted);
+  margin: 1em 0 0.3em;
+  font-size: 0.84rem;
+  font-weight: 750;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+}
+
+/* ---------------------------------------------------------------------
+   4. LIVE PREVIEW / SOURCE EDITOR HEADING OVERRIDES
+   The note remains ordinary editable Markdown in Live Preview.
+   --------------------------------------------------------------------- */
+.markdown-source-view.world-reference .cm-line.HyperMD-header-1,
+.markdown-source-view.world-reference .cm-heading-1,
+.markdown-source-view.world-reference .HyperMD-header-1 {
+  color: var(--wr-h1) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  border: 0 !important;
+  border-bottom: 2px solid var(--wr-border) !important;
+  border-radius: 0 !important;
+  padding: 0 0 0.35em !important;
+  margin-top: 1.1em !important;
+}
+
+.markdown-source-view.world-reference .cm-line.HyperMD-header-2,
+.markdown-source-view.world-reference .cm-heading-2,
+.markdown-source-view.world-reference .HyperMD-header-2 {
+  color: var(--wr-h2) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--wr-border) !important;
+  border-radius: 0 !important;
+  padding: 0 0 0.25em !important;
+  margin-top: 1.5em !important;
+}
+
+.markdown-source-view.world-reference .cm-line.HyperMD-header-3,
+.markdown-source-view.world-reference .cm-heading-3,
+.markdown-source-view.world-reference .HyperMD-header-3 {
+  color: var(--wr-h3) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  border: 0 !important;
+  border-left: 3px solid var(--wr-h3) !important;
+  border-radius: 0 !important;
+  padding: 0.02em 0 0.02em 0.65em !important;
+  margin-top: 1.25em !important;
+}
+
+.markdown-source-view.world-reference .cm-line.HyperMD-header-4,
+.markdown-source-view.world-reference .cm-heading-4,
+.markdown-source-view.world-reference .HyperMD-header-4 {
+  color: var(--wr-h4) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+}
+
+.markdown-source-view.world-reference .cm-line.HyperMD-header-5,
+.markdown-source-view.world-reference .cm-heading-5,
+.markdown-source-view.world-reference .HyperMD-header-5 {
+  color: var(--wr-h5) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+}
+
+/* ---------------------------------------------------------------------
+   5. TABLES — READABLE ON A PHONE
+   This intentionally overrides the Jewel snippet's nowrap cells only
+   inside reference documents. Wide tables can still scroll sideways.
+   --------------------------------------------------------------------- */
+.markdown-preview-view.world-reference .markdown-rendered table {
+  display: block !important;
+  width: max-content !important;
+  min-width: 100% !important;
+  max-width: 100% !important;
+  overflow-x: auto !important;
+  white-space: normal !important;
+  border-collapse: collapse !important;
+  border-spacing: 0;
+  border-radius: 8px;
+  box-shadow: none !important;
+  border: 1px solid var(--wr-border);
+  margin: 1em 0 1.35em;
+}
+
+.markdown-preview-view.world-reference .markdown-rendered th,
+.markdown-preview-view.world-reference .markdown-rendered td {
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+  padding: 0.55em 0.7em !important;
+  border-bottom: 1px solid var(--wr-border);
+  min-width: 5.5em;
+  line-height: 1.48;
+}
+
+.markdown-preview-view.world-reference .markdown-rendered th {
+  color: var(--text-normal);
+  background: var(--wr-panel) !important;
+  font-weight: 750;
+}
+
+.markdown-preview-view.world-reference .markdown-rendered tr:last-child td {
+  border-bottom: 0;
+}
+
+/* ---------------------------------------------------------------------
+   6. OTHER MARKDOWN ELEMENTS
+   --------------------------------------------------------------------- */
+.markdown-preview-view.world-reference .markdown-rendered ul,
+.markdown-preview-view.world-reference .markdown-rendered ol {
+  padding-left: 1.45em;
+  margin: 0.55em 0 1em;
+}
+
+.markdown-preview-view.world-reference .markdown-rendered li {
+  padding-left: 0.12em;
+  margin: 0.22em 0;
+  line-height: 1.58;
+}
+
+.markdown-preview-view.world-reference .markdown-rendered blockquote {
+  margin: 1.1em 0;
+  padding: 0.65em 1em;
+  border-left: 3px solid var(--wr-accent) !important;
+  border-radius: 0 7px 7px 0;
+  background: var(--wr-accent-soft);
+  color: var(--text-normal);
+}
+
+.markdown-preview-view.world-reference .markdown-rendered .callout {
+  margin: 1.1em 0;
+  border-radius: 9px;
+  border: 1px solid var(--wr-border);
+  box-shadow: none;
+}
+
+.markdown-preview-view.world-reference .markdown-rendered img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+
+.markdown-preview-view.world-reference .markdown-rendered a.internal-link,
+.markdown-preview-view.world-reference .markdown-rendered a.external-link {
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
+.markdown-preview-view.world-reference .markdown-rendered hr {
+  border: 0;
+  border-top: 1px solid var(--wr-border);
+  margin: 1.8em 0;
+}
+
+/* ---------------------------------------------------------------------
+   7. DOCUMENT-LEVEL READER COMPONENTS
+   These classes are for the DataviewJS header / quick-navigation block.
+   They do not affect notes until that block outputs these class names.
+   --------------------------------------------------------------------- */
+.world-reference .wr-reader-header {
+  padding: 1.05em 0 1.2em;
+  margin: 0 0 1.35em;
+  border-bottom: 1px solid var(--wr-border);
+}
+
+.world-reference .wr-reader-eyebrow {
+  color: var(--wr-muted);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  line-height: 1.4;
+  text-transform: uppercase;
+  margin-bottom: 0.55em;
+}
+
+.world-reference .wr-reader-title {
+  color: var(--wr-h1);
+  font-size: clamp(1.45rem, 5vw, 1.9rem);
+  font-weight: 800;
+  line-height: 1.18;
+  letter-spacing: -0.025em;
+  margin: 0 0 0.35em;
+}
+
+.world-reference .wr-reader-description {
+  color: var(--wr-muted);
+  font-size: 0.9rem;
+  line-height: 1.55;
+  margin: 0.35em 0 0.75em;
+}
+
+.world-reference .wr-reader-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em;
+  margin-top: 0.75em;
+}
+
+.world-reference .wr-meta-chip {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--wr-border);
+  border-radius: 999px;
+  padding: 0.25em 0.7em;
+  color: var(--wr-muted);
+  background: var(--wr-panel);
+  font-size: 0.68rem;
+  line-height: 1.4;
+}
+
+.world-reference .wr-quick-nav {
+  padding: 0.9em 1em 1em;
+  margin: 1em 0 1.65em;
+  border: 1px solid var(--wr-border);
+  border-radius: 10px;
+  background: var(--wr-panel);
+}
+
+.world-reference .wr-quick-nav-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7em;
+  color: var(--wr-muted);
+  font-size: 0.68rem;
+  font-weight: 850;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  margin: 0 0 0.8em;
+}
+
+.world-reference .wr-nav-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5em;
+}
+
+.world-reference .wr-nav-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65em;
+  min-width: 0;
+  padding: 0.65em 0.7em;
+  border: 1px solid var(--wr-border);
+  border-radius: 7px;
+  background: var(--background-primary);
+  color: var(--text-normal) !important;
+  text-decoration: none !important;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.world-reference .wr-nav-card:hover {
+  border-color: var(--wr-accent);
+  background: var(--wr-accent-soft);
+}
+
+.world-reference .wr-nav-number {
+  flex: 0 0 auto;
+  color: var(--wr-accent);
+  font-size: 0.68rem;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+  padding-top: 0.12em;
+}
+
+.world-reference .wr-nav-label {
+  min-width: 0;
+  font-size: 0.84rem;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.world-reference .wr-section-label {
+  display: inline-block;
+  color: var(--wr-muted);
+  font-size: 0.68rem;
+  font-weight: 850;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin: 1.35em 0 0.55em;
+}
+
+.world-reference .wr-reader-note {
+  padding: 0.7em 0.85em;
+  border-left: 3px solid var(--wr-accent);
+  background: var(--wr-accent-soft);
+  border-radius: 0 7px 7px 0;
+  color: var(--text-normal);
+  font-size: 0.86rem;
+  line-height: 1.55;
+  margin: 0.9em 0 1.2em;
+}
+
+/* ---------------------------------------------------------------------
+   8. MOBILE TUNING
+   --------------------------------------------------------------------- */
+@media (max-width: 600px) {
+  .markdown-preview-view.world-reference .markdown-rendered {
+    padding-left: 13px;
+    padding-right: 13px;
+    font-size: 0.94rem;
+  }
+
+  .markdown-preview-view.world-reference .markdown-rendered h2 {
+    margin-top: 1.8em !important;
+    font-size: 1.25rem;
+  }
+
+  .world-reference .wr-nav-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.4em;
+  }
+
+  .world-reference .wr-nav-card {
+    padding: 0.58em 0.55em;
+    gap: 0.45em;
+  }
+
+  .world-reference .wr-nav-label {
+    font-size: 0.78rem;
+  }
+}
+
+@media (max-width: 360px) {
+  .world-reference .wr-nav-grid {
+    grid-template-columns: 1fr;
+  }
+}

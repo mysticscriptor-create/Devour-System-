@@ -1,0 +1,253 @@
+/* AESTHETIC JEWEL — REFINED
+   Updated for Obsidian Mobile 1.15.1.
+   Replace the previous Aesthetic_Jewel_Refined.css with this file.
+   Disable any separate mobile-table-fix snippet.
+
+   TABLE BEHAVIOUR
+   - Reading View: full-width table with an 8px screen-edge inset.
+   - Live Preview: keep Obsidian's native scroll/edit widget; shift only its
+     starting edge outward while preserving its existing right boundary.
+   - Do not style Live Preview td/th padding: Obsidian uses inner cell wrappers
+     for editable hit areas and native row/column controls.
+*/
+
+/* 1. JEWEL DESIGN TOKENS */
+:root {
+  --jewel-h1:#1b5e20; --jewel-h2:#0d47a1; --jewel-h3:#6a1b9a;
+  --jewel-h4:#bf360c; --jewel-h5:#00695c; --jewel-h6:#586574;
+  --jewel-h1-bg:rgba(27,94,32,.085); --jewel-h2-bg:rgba(13,71,161,.075);
+  --jewel-h3-bg:rgba(106,27,154,.055); --jewel-h4-bg:rgba(191,54,12,.045);
+  --jewel-h5-bg:rgba(0,105,92,.045); --jewel-link:#236f9e;
+  --jewel-link-hover:#0d47a1; --jewel-outline-active:rgba(13,71,161,.10);
+  --jewel-heading-radius:8px; --jewel-control-radius:999px;
+}
+.theme-dark {
+  --jewel-h1:#81c995; --jewel-h2:#82b4f0; --jewel-h3:#c5a2f5;
+  --jewel-h4:#f0a17f; --jewel-h5:#75c9b7; --jewel-h6:#aeb8c5;
+  --jewel-h1-bg:rgba(129,201,149,.105); --jewel-h2-bg:rgba(130,180,240,.105);
+  --jewel-h3-bg:rgba(197,162,245,.095); --jewel-h4-bg:rgba(240,161,127,.085);
+  --jewel-h5-bg:rgba(117,201,183,.085); --jewel-link:#8fc7ee;
+  --jewel-link-hover:#b5d9fa; --jewel-outline-active:rgba(130,180,240,.13);
+}
+
+/* 2. READING VIEW HEADINGS */
+.markdown-rendered :is(h1,h2,h3,h4,h5,h6) {
+  position:relative; line-height:1.3; scroll-margin-top:5rem;
+  font-weight:650; overflow-wrap:anywhere; padding-inline-end:2.65rem;
+}
+.markdown-rendered h1 {
+  color:var(--jewel-h1); background:var(--jewel-h1-bg);
+  border-inline-start:5px solid var(--jewel-h1); border-radius:var(--jewel-heading-radius);
+  padding:.58em .78em; margin-block:1.65em .85em; font-size:1.8em; letter-spacing:-.018em;
+}
+.markdown-rendered > h1:first-child { margin-block-start:.35em; }
+.markdown-rendered h2 {
+  color:var(--jewel-h2); background:var(--jewel-h2-bg);
+  border-inline-start:4px solid var(--jewel-h2); border-radius:6px;
+  padding:.42em .68em; margin-block:1.55em .7em; font-size:1.48em; letter-spacing:-.012em;
+}
+.markdown-rendered h3 {
+  color:var(--jewel-h3); border-inline-start:3px solid var(--jewel-h3);
+  padding-inline-start:.58em; margin-block:1.35em .58em; font-size:1.23em;
+}
+.markdown-rendered h4 {
+  color:var(--jewel-h4);
+  border-bottom:1px solid color-mix(in srgb,var(--jewel-h4) 35%,transparent);
+  padding-bottom:.22em; margin-block:1.15em .48em; font-size:1.08em; font-weight:650;
+}
+.markdown-rendered h5 { color:var(--jewel-h5); margin-block:1em .38em; font-size:1em; font-weight:700; }
+.markdown-rendered h6 { color:var(--jewel-h6); margin-block:.9em .32em; font-size:.92em; font-weight:700; letter-spacing:.025em; }
+
+/* 3. READING VIEW FOLD CONTROLS */
+.markdown-rendered .heading-collapse-indicator {
+  position:absolute; inset-inline-end:.32rem; top:50%; transform:translateY(-50%);
+  display:inline-flex; align-items:center; justify-content:center;
+  width:1.85rem; height:1.85rem; min-width:1.85rem; min-height:1.85rem;
+  border:1px solid var(--background-modifier-border); border-radius:var(--jewel-control-radius);
+  background:var(--background-primary-alt); color:var(--text-muted); opacity:.9;
+  transition:background-color 120ms ease,color 120ms ease,opacity 120ms ease;
+}
+.markdown-rendered .heading-collapse-indicator:hover {
+  color:var(--text-normal); background:var(--background-modifier-hover); opacity:1;
+}
+.markdown-rendered .heading-collapse-indicator svg { width:.9rem; height:.9rem; stroke-width:2.2; }
+
+/* 4. LIVE PREVIEW / SOURCE HEADINGS */
+.markdown-source-view.mod-cm6 .cm-line:is(.HyperMD-header-1,.HyperMD-header-2,.HyperMD-header-3,.HyperMD-header-4,.HyperMD-header-5,.HyperMD-header-6) {
+  line-height:1.38; border-radius:5px; padding-block:.08em; padding-inline-start:.48em; margin-block:.12em;
+}
+.markdown-source-view.mod-cm6 .cm-line.HyperMD-header-1 { background:var(--jewel-h1-bg); border-inline-start:4px solid var(--jewel-h1); }
+.markdown-source-view.mod-cm6 .cm-line.HyperMD-header-2 { background:var(--jewel-h2-bg); border-inline-start:4px solid var(--jewel-h2); }
+.markdown-source-view.mod-cm6 .cm-line.HyperMD-header-3 { background:var(--jewel-h3-bg); border-inline-start:3px solid var(--jewel-h3); }
+.markdown-source-view.mod-cm6 .cm-line.HyperMD-header-4 { border-inline-start:2px solid var(--jewel-h4); }
+.markdown-source-view.mod-cm6 .cm-line.HyperMD-header-5 { border-inline-start:2px solid var(--jewel-h5); }
+.markdown-source-view.mod-cm6 .cm-line.HyperMD-header-6 { border-inline-start:2px solid var(--jewel-h6); }
+.markdown-source-view.mod-cm6 .cm-header-1 { color:var(--jewel-h1); font-size:1.55em; font-weight:750; }
+.markdown-source-view.mod-cm6 .cm-header-2 { color:var(--jewel-h2); font-size:1.32em; font-weight:720; }
+.markdown-source-view.mod-cm6 .cm-header-3 { color:var(--jewel-h3); font-size:1.16em; font-weight:700; }
+.markdown-source-view.mod-cm6 .cm-header-4 { color:var(--jewel-h4); font-weight:680; }
+.markdown-source-view.mod-cm6 .cm-header-5 { color:var(--jewel-h5); font-weight:700; }
+.markdown-source-view.mod-cm6 .cm-header-6 { color:var(--jewel-h6); font-weight:700; }
+.markdown-source-view.mod-cm6 .cm-formatting-header { opacity:.58; font-weight:500; }
+.markdown-source-view.mod-cm6 .cm-activeLine { background-color:color-mix(in srgb,var(--interactive-accent) 4%,transparent); }
+.markdown-source-view.mod-cm6 .cm-fold-indicator .collapse-indicator { opacity:1; visibility:visible; }
+.markdown-source-view.mod-cm6 .cm-fold-indicator .collapse-indicator svg { width:1rem; height:1rem; }
+
+/* 5. BODY TYPOGRAPHY */
+.markdown-rendered { line-height:1.68; }
+.markdown-rendered p { line-height:1.68; margin-block:.62em .92em; }
+.markdown-rendered :is(ul,ol) { padding-inline-start:1.55em; margin-block:.62em .9em; }
+.markdown-rendered li { margin-block:.2em; line-height:1.62; }
+.markdown-rendered li > p { margin-block:.25em; }
+.markdown-rendered li > :is(ul,ol) { margin-block:.28em .42em; }
+.markdown-rendered strong { font-weight:720; }
+.markdown-rendered em { color:var(--text-normal); }
+.markdown-rendered hr { border:0; border-top:1px solid var(--background-modifier-border); margin-block:1.7em; }
+.markdown-rendered a.internal-link,.markdown-rendered a.internal-link.is-unresolved {
+  color:var(--jewel-link); text-decoration-color:color-mix(in srgb,currentColor 45%,transparent);
+  text-underline-offset:.16em; text-decoration-thickness:.06em;
+}
+.markdown-rendered a.external-link { color:var(--text-accent); text-underline-offset:.16em; text-decoration-thickness:.06em; }
+.markdown-rendered a:is(:hover,:focus-visible) { color:var(--jewel-link-hover); }
+
+/* 6. QUOTES, CALLOUTS AND CODE */
+.markdown-rendered blockquote {
+  margin-inline:0; padding:.65em .95em; border-inline-start:3px solid var(--jewel-h3);
+  border-radius:0 8px 8px 0; background:var(--jewel-h3-bg); color:var(--text-normal);
+}
+.markdown-rendered blockquote > :first-child { margin-block-start:0; }
+.markdown-rendered blockquote > :last-child { margin-block-end:0; }
+.markdown-rendered .callout {
+  border:1px solid rgba(var(--callout-color),.28);
+  border-inline-start:4px solid rgba(var(--callout-color),.8);
+  border-radius:9px; box-shadow:none; background:rgba(var(--callout-color),.055);
+}
+.markdown-rendered .callout-title { font-weight:720; letter-spacing:.01em; }
+.markdown-rendered :not(pre) > code {
+  padding:.12em .36em; border:1px solid var(--background-modifier-border);
+  border-radius:5px; background:var(--background-secondary); color:var(--text-normal);
+  font-size:.9em; overflow-wrap:anywhere;
+}
+.markdown-rendered pre {
+  max-width:100%; overflow-x:auto; padding:.9em 1em;
+  border:1px solid var(--background-modifier-border); border-radius:9px;
+  box-shadow:none; line-height:1.55;
+}
+.markdown-rendered pre > code { white-space:pre; overflow-wrap:normal; }
+
+/* 7. TABLES — READING VIEW */
+.markdown-preview-view .el-table {
+  display:block; box-sizing:border-box; width:100%; max-width:100%; min-width:0;
+  margin-block:1em; overflow-x:auto; overflow-y:hidden;
+  -webkit-overflow-scrolling:touch; overscroll-behavior-x:contain; scrollbar-width:thin;
+  border:0; border-radius:0;
+}
+.markdown-preview-view .el-table > table {
+  display:table; width:100%; min-width:100%; max-width:none;
+  table-layout:auto; margin:0;
+  border:1px solid var(--background-modifier-border);
+  border-spacing:0; border-collapse:separate;
+  overflow:visible; white-space:normal; box-shadow:none;
+}
+.markdown-preview-view .el-table table thead { background:var(--background-secondary); }
+.markdown-preview-view .el-table table :is(th,td) {
+  box-sizing:border-box; min-width:0; max-width:none;
+  padding:.52em .72em;
+  border-inline-end:1px solid var(--background-modifier-border);
+  border-bottom:1px solid var(--background-modifier-border);
+  white-space:normal; overflow-wrap:normal; word-break:normal; hyphens:none;
+  vertical-align:top; text-overflow:clip;
+}
+.markdown-preview-view .el-table table th { color:var(--text-normal); font-weight:720; text-align:start; }
+.markdown-preview-view .el-table table tbody tr:nth-child(even) { background:var(--background-secondary); }
+.markdown-preview-view .el-table table tr:last-child td { border-bottom:0; }
+.markdown-preview-view .el-table table :is(th,td):last-child { border-inline-end:0; }
+.markdown-preview-view .el-table::-webkit-scrollbar { height:5px; }
+.markdown-preview-view .el-table::-webkit-scrollbar-thumb { background:var(--jewel-h2); border-radius:999px; }
+
+/* 8. TABLES — LIVE PREVIEW / EDIT MODE
+   Do not alter cell padding or hide/edit controls. Obsidian places the
+   interactive cell wrapper and row/column controls inside its own widget.
+   The table keeps its existing native horizontal-scroll behavior. */
+.markdown-source-view.mod-cm6 .cm-table-widget > .table-wrapper > table {
+  border:1px solid var(--background-modifier-border) !important;
+  box-sizing:border-box;
+}
+.markdown-source-view.mod-cm6 .cm-table-widget > .table-wrapper > table :is(th,td):last-child {
+  border-inline-end:0;
+}
+.markdown-source-view.mod-cm6 .cm-table-widget > .table-wrapper > table tr:last-child :is(th,td) {
+  border-bottom:0;
+}
+
+/* 9. IMAGES */
+.markdown-rendered img { max-width:100%; height:auto; max-height:72vh; object-fit:contain; border-radius:9px; }
+.markdown-rendered figure { margin-inline:0; }
+.markdown-rendered figcaption { color:var(--text-muted); text-align:center; font-size:.86em; margin-top:.38em; }
+
+/* 10. OUTLINE */
+[data-type="outline"] .tree-item-self {
+  min-height:2.15rem; height:auto; margin:1px 4px; padding:.36rem .48rem;
+  border:1px solid transparent; border-radius:7px; box-shadow:none;
+  font-size:.9rem; font-weight:560; line-height:1.35;
+  transition:background-color 110ms ease,border-color 110ms ease;
+}
+[data-type="outline"] .tree-item-inner { white-space:normal; overflow-wrap:anywhere; }
+[data-type="outline"] .tree-item > .tree-item-self { color:var(--jewel-h1); background:var(--jewel-h1-bg); font-weight:700; }
+[data-type="outline"] .tree-item .tree-item > .tree-item-self { color:var(--jewel-h2); background:var(--jewel-h2-bg); }
+[data-type="outline"] .tree-item .tree-item .tree-item > .tree-item-self { color:var(--jewel-h3); }
+[data-type="outline"] .tree-item .tree-item .tree-item .tree-item > .tree-item-self { color:var(--jewel-h4); }
+[data-type="outline"] .tree-item .tree-item .tree-item .tree-item .tree-item > .tree-item-self { color:var(--jewel-h5); }
+[data-type="outline"] .tree-item .tree-item .tree-item .tree-item .tree-item .tree-item > .tree-item-self { color:var(--jewel-h6); }
+[data-type="outline"] .tree-item-self:hover { background:var(--background-modifier-hover); border-color:var(--background-modifier-border); }
+[data-type="outline"] .tree-item-self.is-active {
+  background:var(--jewel-outline-active); border-color:color-mix(in srgb,currentColor 32%,transparent);
+  border-inline-start:3px solid currentColor; box-shadow:none; font-weight:720;
+}
+.theme-dark [data-type="outline"] .tree-item-self.is-active { background:var(--jewel-outline-active); }
+
+/* 11. MOBILE REFINEMENTS */
+@media (max-width:600px) {
+  .markdown-rendered h1 { font-size:1.58em; padding:.52em .7em; margin-block:1.35em .72em; }
+  .markdown-rendered h2 { font-size:1.32em; padding:.38em .58em; margin-block:1.28em .62em; }
+  .markdown-rendered h3 { font-size:1.14em; margin-block:1.12em .48em; }
+  .markdown-rendered p,.markdown-rendered li { line-height:1.65; }
+  .markdown-rendered :is(h1,h2,h3,h4,h5,h6) { padding-inline-end:2.45rem; }
+  .markdown-rendered .heading-collapse-indicator {
+    width:1.9rem; height:1.9rem; min-width:1.9rem; min-height:1.9rem;
+  }
+  [data-type="outline"] .tree-item-self { min-height:2.35rem; padding:.42rem .48rem; font-size:.92rem; }
+
+  /* Reading View: keep a small 8px gap at both physical screen edges. */
+  body.is-mobile .markdown-preview-view .markdown-preview-sizer .el-table {
+    --jewel-reading-table-inset:8px;
+    position:relative;
+    left:50%;
+    transform:translateX(-50%);
+    width:calc(100vw - (2 * var(--jewel-reading-table-inset)));
+    max-width:calc(100vw - (2 * var(--jewel-reading-table-inset)));
+    margin-block:1em;
+    border-radius:8px;
+  }
+  body.is-mobile .markdown-preview-view .markdown-preview-sizer .el-table > table {
+    width:100%;
+    min-width:100%;
+  }
+  .markdown-preview-view .el-table table :is(th,td) { padding:.48em .6em; }
+
+  /* Live Preview: pull only the start of the table wrapper toward the screen
+     edge. Add the same amount to its width so its existing right boundary
+     stays in place. The default is 16px; tune this value if needed. */
+  body.is-mobile .markdown-source-view.mod-cm6 .cm-table-widget > .table-wrapper {
+    --jewel-live-table-start-shift:var(--file-margins,16px);
+    margin-inline-start:calc(-1 * var(--jewel-live-table-start-shift));
+    width:calc(100% + var(--jewel-live-table-start-shift));
+    max-width:calc(100% + var(--jewel-live-table-start-shift));
+  }
+}
+
+/* 12. REDUCED MOTION */
+@media (prefers-reduced-motion:reduce) {
+  [data-type="outline"] .tree-item-self,
+  .markdown-rendered .heading-collapse-indicator { transition:none; }
+}

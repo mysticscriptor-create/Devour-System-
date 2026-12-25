@@ -23,12 +23,9 @@
   --econ-amber-dim: rgba(212, 168, 67, 0.15);
   --econ-danger: #cc4433;
   --econ-purple: #a070d0;
-  --econ-credit: var(--price-credit, #d4a843);
-  --econ-crystal: var(--price-crystal-low, #60c4ff);
-  --econ-crystal-low: var(--price-crystal-low, #60c4ff);
-  --econ-crystal-mid: var(--price-crystal-mid, #4ee69d);
-  --econ-crystal-high: var(--price-crystal-high, #ff70b8);
-  --econ-core: var(--price-core, #00ffee);
+  --econ-credit: #d4a843;
+  --econ-crystal: #60c4ff;
+  --econ-core: #00ffee;
   --econ-transition: 0.18s ease;
   --econ-font-mono: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace;
   --econ-font-body: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -244,9 +241,9 @@
 
 /* Currency symbol coloring */
 .cs-cred   { color: var(--econ-credit); text-shadow: 0 0 8px rgba(212, 168, 67, 0.4); }
-.cs-low    { color: var(--econ-crystal-low); text-shadow: 0 0 8px rgba(96, 196, 255, 0.35); }
-.cs-mid    { color: var(--econ-crystal-mid); text-shadow: 0 0 8px rgba(78, 230, 157, 0.38); }
-.cs-high   { color: var(--econ-crystal-high); text-shadow: 0 0 10px rgba(255, 112, 184, 0.42); }
+.cs-low    { color: var(--econ-crystal); text-shadow: 0 0 8px rgba(96, 196, 255, 0.35); }
+.cs-mid    { color: #88d8ff; text-shadow: 0 0 8px rgba(136, 216, 255, 0.3); }
+.cs-high   { color: var(--econ-core); text-shadow: 0 0 10px rgba(0, 255, 238, 0.4); }
 .cs-core   { color: var(--econ-core); text-shadow: 0 0 10px rgba(0, 255, 238, 0.4); }
 .cs-void   { color: var(--econ-purple); text-shadow: 0 0 8px rgba(160, 112, 208, 0.3); }
 .cs-ap     { color: var(--econ-amber); text-shadow: 0 0 8px rgba(212, 168, 67, 0.35); }

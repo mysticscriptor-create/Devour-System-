@@ -1,0 +1,230 @@
+/* ============================================================================
+   COLORED FILE EXPLORER — OPTIMIZED v2 (LOW-MOTION)
+   Obsidian mobile/desktop · Uses Rainbow Folder Fixer's data-foldernumber
+
+   Keep Rainbow Folder Fixer settings:
+     Number of colors: 12
+     Attribute name:   foldernumber
+     Apply recursively: On (for the separate nested-folder palette)
+
+   Design retained:
+     - 12-color root-folder palette
+     - 12-color nested-folder palette
+     - Folder-tinted file names
+     - L-shaped hierarchy guides
+     - Compact triangular folder arrows
+     - Subtle hover/active states
+
+   Performance changes:
+     - Scoped to File Explorer leaves
+     - No broad/global row styling
+     - No box-shadow or will-change on every tree row
+     - No opacity/transform animation on entire folder subtrees
+     - Only lightweight arrow and guide opacity transitions remain
+     - Reduced-motion preference is respected
+   ============================================================================ */
+
+/* ---------------------------------------------------------------------------
+   1. Palette tokens
+   --------------------------------------------------------------------------- */
+
+body {
+  --rff-fold-1-rgb: 239, 83, 80;
+  --rff-fold-2-rgb: 244, 143, 177;
+  --rff-fold-3-rgb: 171, 71, 188;
+  --rff-fold-4-rgb: 255, 167, 38;
+  --rff-fold-5-rgb: 255, 202, 40;
+  --rff-fold-6-rgb: 230, 126, 34;
+  --rff-fold-7-rgb: 205, 133, 63;
+  --rff-fold-8-rgb: 156, 204, 101;
+  --rff-fold-9-rgb: 141, 110, 99;
+  --rff-fold-10-rgb: 211, 47, 47;
+  --rff-fold-11-rgb: 240, 98, 146;
+  --rff-fold-12-rgb: 126, 87, 194;
+
+  --rff-sub-1-rgb: 41, 182, 246;
+  --rff-sub-2-rgb: 38, 198, 218;
+  --rff-sub-3-rgb: 38, 166, 154;
+  --rff-sub-4-rgb: 79, 195, 247;
+  --rff-sub-5-rgb: 100, 181, 246;
+  --rff-sub-6-rgb: 77, 182, 172;
+  --rff-sub-7-rgb: 120, 144, 156;
+  --rff-sub-8-rgb: 149, 165, 166;
+  --rff-sub-9-rgb: 121, 134, 203;
+  --rff-sub-10-rgb: 144, 164, 174;
+  --rff-sub-11-rgb: 174, 213, 129;
+  --rff-sub-12-rgb: 186, 104, 200;
+
+  --rff-title-ink: #1e1e1e;
+  --rff-row-radius: 5px;
+  --rff-row-gap: 2px;
+  --rff-tree-indent: 12px;
+  --rff-guide-color-alpha: 0.60;
+  --rff-guide-width: 1.5px;
+}
+
+/* ---------------------------------------------------------------------------
+   2. Stable colour mapping
+   The nested selector intentionally overrides the root palette at every
+   nested depth when Rainbow Folder Fixer has recursive mode enabled.
+   --------------------------------------------------------------------------- */
+
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder[data-foldernumber="1"] { --rff-tree-rgb: var(--rff-fold-1-rgb); }
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder[data-foldernumber="2"] { --rff-tree-rgb: var(--rff-fold-2-rgb); }
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder[data-foldernumber="3"] { --rff-tree-rgb: var(--rff-fold-3-rgb); }
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder[data-foldernumber="4"] { --rff-tree-rgb: var(--rff-fold-4-rgb); }
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder[data-foldernumber="5"] { --rff-tree-rgb: var(--rff-fold-5-rgb); }
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder[data-foldernumber="6"] { --rff-tree-rgb: var(--rff-fold-6-rgb); }
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder[data-foldernumber="7"] { --rff-tree-rgb: var(--rff-fold-7-rgb); }
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder[data-foldernumber="8"] { --rff-tree-rgb: var(--rff-fold-8-rgb); }
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder[data-foldernumber="9"] { --rff-tree-rgb: var(--rff-fold-9-rgb); }
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder[data-foldernumber="10"] { --rff-tree-rgb: var(--rff-fold-10-rgb); }
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder[data-foldernumber="11"] { --rff-tree-rgb: var(--rff-fold-11-rgb); }
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder[data-foldernumber="12"] { --rff-tree-rgb: var(--rff-fold-12-rgb); }
+
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder .nav-folder[data-foldernumber="1"] { --rff-tree-rgb: var(--rff-sub-1-rgb); }
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder .nav-folder[data-foldernumber="2"] { --rff-tree-rgb: var(--rff-sub-2-rgb); }
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder .nav-folder[data-foldernumber="3"] { --rff-tree-rgb: var(--rff-sub-3-rgb); }
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder .nav-folder[data-foldernumber="4"] { --rff-tree-rgb: var(--rff-sub-4-rgb); }
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder .nav-folder[data-foldernumber="5"] { --rff-tree-rgb: var(--rff-sub-5-rgb); }
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder .nav-folder[data-foldernumber="6"] { --rff-tree-rgb: var(--rff-sub-6-rgb); }
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder .nav-folder[data-foldernumber="7"] { --rff-tree-rgb: var(--rff-sub-7-rgb); }
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder .nav-folder[data-foldernumber="8"] { --rff-tree-rgb: var(--rff-sub-8-rgb); }
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder .nav-folder[data-foldernumber="9"] { --rff-tree-rgb: var(--rff-sub-9-rgb); }
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder .nav-folder[data-foldernumber="10"] { --rff-tree-rgb: var(--rff-sub-10-rgb); }
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder .nav-folder[data-foldernumber="11"] { --rff-tree-rgb: var(--rff-sub-11-rgb); }
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder .nav-folder[data-foldernumber="12"] { --rff-tree-rgb: var(--rff-sub-12-rgb); }
+
+/* ---------------------------------------------------------------------------
+   3. Folder rows and file names
+   --------------------------------------------------------------------------- */
+
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder[data-foldernumber] > .nav-folder-title {
+  background-color: rgb(var(--rff-tree-rgb)) !important;
+  color: var(--rff-title-ink) !important;
+  font-weight: 600;
+}
+
+/* When recursive colouring is disabled, unnumbered descendants inherit the
+   nearest numbered ancestor's colour instead of becoming visually unrelated. */
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder[data-foldernumber] > .nav-folder-children .nav-folder:not([data-foldernumber]) > .nav-folder-title {
+  background-color: color-mix(in srgb, rgb(var(--rff-tree-rgb)) 34%, transparent) !important;
+  color: var(--rff-title-ink) !important;
+  font-weight: 600;
+}
+
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder[data-foldernumber] > .nav-folder-children .nav-file-title {
+  background-color: transparent !important;
+  color: color-mix(in srgb, rgb(var(--rff-tree-rgb)), #000 60%) !important;
+}
+
+/* ---------------------------------------------------------------------------
+   4. Compact, consistent tree rows
+   --------------------------------------------------------------------------- */
+
+.workspace-leaf-content[data-type="file-explorer"] .nav-file-title,
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder-title {
+  box-sizing: border-box;
+  padding: 6px 10px !important;
+  margin-bottom: var(--rff-row-gap) !important;
+  border-radius: var(--rff-row-radius) !important;
+}
+
+/* Avoid a broken rgba(var(--tree-rgb)) when a row has no coloured ancestor. */
+.workspace-leaf-content[data-type="file-explorer"] .nav-file-title:hover,
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder-title:hover {
+  background-color: var(--background-modifier-hover) !important;
+}
+
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder[data-foldernumber] > .nav-folder-title:hover,
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder[data-foldernumber] .nav-file-title:hover {
+  background-color: color-mix(in srgb, rgb(var(--rff-tree-rgb)) 16%, var(--background-primary)) !important;
+}
+
+.workspace-leaf-content[data-type="file-explorer"] .nav-file-title.is-active,
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder-title.is-active {
+  outline: 1px solid color-mix(in srgb, rgb(var(--rff-tree-rgb, 120, 120, 120)) 82%, var(--text-normal)) !important;
+  outline-offset: -1px;
+}
+
+/* ---------------------------------------------------------------------------
+   5. Nested tree spacing and L-shaped hierarchy guides
+   --------------------------------------------------------------------------- */
+
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder-children {
+  position: relative;
+  margin-inline-start: var(--rff-tree-indent) !important;
+  padding-inline-start: var(--rff-tree-indent) !important;
+  overflow: visible;
+  /* Do not animate the whole descendant subtree. On large folder branches,
+     animating opacity and transform forces extra compositing/repainting. */
+}
+
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder[data-foldernumber] > .nav-folder-children::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  top: 0;
+  left: 0;
+  width: var(--rff-tree-indent);
+  height: 100%;
+  border-left: var(--rff-guide-width) solid rgba(var(--rff-tree-rgb), var(--rff-guide-color-alpha));
+  border-bottom: var(--rff-guide-width) solid rgba(var(--rff-tree-rgb), var(--rff-guide-color-alpha));
+  border-bottom-left-radius: 8px;
+  opacity: 0;
+  transition: opacity 130ms ease;
+}
+
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder:not(.is-collapsed)[data-foldernumber] > .nav-folder-children::before {
+  opacity: 1;
+}
+
+/* ---------------------------------------------------------------------------
+   6. Folder arrows
+   Preserve the current triangular look while keeping the arrow non-interactive;
+   the native folder title remains responsible for expand/collapse taps.
+   --------------------------------------------------------------------------- */
+
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder-title .collapse-icon {
+  display: none !important;
+}
+
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder-title::before {
+  content: "➤";
+  display: inline-block;
+  flex: 0 0 1.1em;
+  width: 1.1em;
+  margin-inline-end: 6px;
+  text-align: center;
+  color: currentColor;
+  font-size: 12px;
+  line-height: 1;
+  pointer-events: none;
+  transform: rotate(0deg);
+  transform-origin: 50% 50%;
+  transition: transform 120ms ease;
+}
+
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder:not(.is-collapsed) > .nav-folder-title::before {
+  transform: rotate(90deg);
+}
+
+/* ---------------------------------------------------------------------------
+   7. Motion accessibility and compact-phone adjustment
+   --------------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-leaf-content[data-type="file-explorer"] .nav-folder-children::before,
+  .workspace-leaf-content[data-type="file-explorer"] .nav-folder-title::before {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+
+@media (max-width: 420px) {
+  .workspace-leaf-content[data-type="file-explorer"] .nav-file-title,
+  .workspace-leaf-content[data-type="file-explorer"] .nav-folder-title {
+    padding-inline: 8px !important;
+  }
+}

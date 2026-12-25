@@ -68,23 +68,40 @@ body.is-mobile .workspace-split.mod-root > .mobile-sidebar-toggle {
   pointer-events: none !important;
 }
 
-/* 3. Sticky headings: sit cleanly below Android status-bar safe area with no white fade/gradient */
+
+/* 3. Sticky headings: position below Android status bar
+      without inflating the sticky panel's measured height. */
+
+
+/* Sticky headings: safe-area positioning without extra internal spacing */
+
 body.is-mobile .workspace-split.mod-root .workspace-leaf:not(:has(.full-page-db)) .sticky-headings-root {
   z-index: 10;
-  padding-top: calc(
-    var(--sticky-header-verticle-offset, 0px) +
-    var(--safe-area-inset-top, env(safe-area-inset-top, 0px))
-  );
+
+  /* Move the entire panel below the status bar. */
+  top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) !important;
+
+  /* Only retain the user's actual plugin spacing. */
+  padding-top: var(--sticky-header-verticle-offset, 0px) !important;
+  padding-bottom: 0 !important;
+  margin-bottom: 0 !important;
+
+  box-shadow:
+    0 1px 0 rgba(0, 0, 0, 0.045),
+    0 3px 6px -4px rgba(0, 0, 0, 0.24);
+
   -webkit-mask-image: none !important;
   mask-image: none !important;
 }
 
+/* Float theme */
 body.is-mobile .workspace-split.mod-root .workspace-leaf:not(:has(.full-page-db)) .sticky-headings-root.sticky-headings-theme-float {
+  top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) !important;
+
   padding-top: calc(
-    var(--sticky-header-verticle-offset, 0px) +
-    var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) +
-    10px
-  );
+    var(--sticky-header-verticle-offset, 0px) + 10px
+  ) !important;
+  padding-bottom: 0 !important;
 }
 
 body.is-mobile .workspace-split.mod-root .workspace-leaf:not(:has(.full-page-db)) .sticky-headings-root.sticky-headings-theme-flat:not(.sticky-headings-shadow),

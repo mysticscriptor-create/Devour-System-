@@ -38,13 +38,9 @@
   --dv-danger-bg:   rgba(204,34,0,0.10);
 
   /* Price colors */
-  --price-credit:       #d4a843;
-  --price-crystal-low:  #60c4ff;
-  --price-crystal-mid:  #4ee69d;
-  --price-crystal-high: #ff70b8;
-  --price-crystal:      var(--price-crystal-low);
-  --price-core:         #00ffee;
-  --price-void:         #a070d0;
+  --price-credit:   #d4a843;
+  --price-crystal:  #60c4ff;
+  --price-core:     #00ffee;
 
   /* Typography */
   --dv-font-head:   'Cinzel', serif;
