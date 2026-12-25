@@ -1,9 +1,9 @@
 {
   "id": "mobile-perf-boost",
   "name": "Mobile Perf Boost",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "minAppVersion": "1.11.0",
-  "description": "Low-end mobile performance mode: pins the bottom navigation bar visible while scrolling, disables built-in animations/transitions, blur/filters, shadows, fade masks/gradients, and optional Live Preview spellcheck.",
+  "description": "Low-end mobile performance mode using Obsidian's native tokens and targeted rules (no wildcards): pins the note navbar only when drawers/keyboard are closed, cuts animations/blur/shadows/fade masks safely without breaking startup or File Manager.",
   "author": "Custom Vault",
   "isDesktopOnly": false
 }
