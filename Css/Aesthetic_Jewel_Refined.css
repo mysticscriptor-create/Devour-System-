@@ -74,8 +74,8 @@
   position: relative;
   line-height: 1.3;
   scroll-margin-top: 5rem;
-  font-weight: 650;
-  overflow-wrap: anywhere;
+  font-weight: 600;
+  overflow-wrap: break-word;
 }
 
 /* H1 — document-level division; the strongest heading treatment. */
@@ -120,11 +120,11 @@
 /* H4 — compact heading with a fine lower divider. */
 .markdown-rendered h4 {
   color: var(--jewel-h4);
-  border-bottom: 1px solid color-mix(in srgb, var(--jewel-h4) 35%, transparent);
+  border-bottom: 1px solid rgba(191, 54, 12, 0.35);
   padding-bottom: 0.22em;
   margin-block: 1.15em 0.48em;
   font-size: 1.08em;
-  font-weight: 650;
+  font-weight: 600;
 }
 
 /* H5 — small thematic label. */
@@ -236,13 +236,13 @@
 .markdown-source-view.mod-cm6 .cm-header-1 {
   color: var(--jewel-h1);
   font-size: 1.55em;
-  font-weight: 750;
+  font-weight: 700;
 }
 
 .markdown-source-view.mod-cm6 .cm-header-2 {
   color: var(--jewel-h2);
   font-size: 1.32em;
-  font-weight: 720;
+  font-weight: 700;
 }
 
 .markdown-source-view.mod-cm6 .cm-header-3 {
@@ -253,7 +253,7 @@
 
 .markdown-source-view.mod-cm6 .cm-header-4 {
   color: var(--jewel-h4);
-  font-weight: 680;
+  font-weight: 700;
 }
 
 .markdown-source-view.mod-cm6 .cm-header-5 {
@@ -274,7 +274,7 @@
 
 /* A very subtle active-line cue; preserve the theme's selection treatment. */
 .markdown-source-view.mod-cm6 .cm-activeLine {
-  background-color: color-mix(in srgb, var(--interactive-accent) 4%, transparent);
+  background-color: rgba(0, 0, 0, 0.03);
 }
 
 /* Keep native editor fold controls visible. Do not reposition the gutter here. */
@@ -320,7 +320,7 @@
 }
 
 .markdown-rendered strong {
-  font-weight: 720;
+  font-weight: 700;
 }
 
 .markdown-rendered em {
@@ -337,7 +337,7 @@
 .markdown-rendered a.internal-link,
 .markdown-rendered a.internal-link.is-unresolved {
   color: var(--jewel-link);
-  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-decoration-color: var(--jewel-link);
   text-underline-offset: 0.16em;
   text-decoration-thickness: 0.06em;
 }
@@ -382,7 +382,7 @@
 }
 
 .markdown-rendered .callout-title {
-  font-weight: 720;
+  font-weight: 700;
   letter-spacing: 0.01em;
 }
 
@@ -393,7 +393,7 @@
   background: var(--background-secondary);
   color: var(--text-normal);
   font-size: 0.9em;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .markdown-rendered pre {
@@ -439,14 +439,14 @@
   border-inline-end: 1px solid var(--background-modifier-border);
   border-bottom: 1px solid var(--background-modifier-border);
   white-space: normal !important;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   vertical-align: top;
   text-overflow: clip;
 }
 
 .markdown-rendered table th {
   color: var(--text-normal);
-  font-weight: 720;
+  font-weight: 700;
   text-align: start;
 }
 
@@ -507,14 +507,14 @@
   border-radius: 7px;
   box-shadow: none;
   font-size: 0.9rem;
-  font-weight: 560;
+  font-weight: 500;
   line-height: 1.35;
   transition: background-color 110ms ease, border-color 110ms ease;
 }
 
 [data-type="outline"] .tree-item-inner {
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 /* H1 / top-level items */
@@ -557,10 +557,10 @@
 
 [data-type="outline"] .tree-item-self.is-active {
   background: var(--jewel-outline-active);
-  border-color: color-mix(in srgb, currentColor 32%, transparent);
+  border-color: var(--jewel-outline-active);
   border-inline-start: 3px solid currentColor;
   box-shadow: none;
-  font-weight: 720;
+  font-weight: 700;
 }
 
 .theme-dark [data-type="outline"] .tree-item-self.is-active {
@@ -622,4 +622,11 @@
   .markdown-rendered .heading-collapse-indicator {
     transition: none;
   }
+}
+
+.theme-dark .markdown-source-view.mod-cm6 .cm-activeLine { background-color: rgba(255, 255, 255, 0.04); }
+.theme-dark .markdown-rendered h4 { border-bottom-color: rgba(240, 161, 127, 0.35); }
+@media (pointer: coarse) {
+  .markdown-rendered .heading-collapse-indicator,
+  [data-type="outline"] .tree-item-self { transition: none !important; }
 }
