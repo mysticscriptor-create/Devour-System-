@@ -1,37 +1,27 @@
 /* =====================================================================
-   OBSIDIAN MOBILE FILE EXPLORER — SHARED BOTTOM ROW (REVISION 7)
-   Restores the transparent single-row bottom toolbar layout:
+   OBSIDIAN MOBILE FILE EXPLORER — SHARED BOTTOM ROW (REVISION 8)
+   Target: Obsidian Mobile 1.15.x & 1.16.2 (Android 11 WebView / legacy mode)
+   Intended layout:
    [ 📁 FILES ]   [ Plugin action ] [ New note ] [ New folder ] [ Collapse ] [ Settings ]
 
-   OBSIDIAN 1.16.2 NOTE (IMPORTANT):
-   Obsidian 1.16 introduced Native mobile interface (enabled by default
-   on Android 12+ and iOS). When Native interface is ON, Obsidian moves
-   core File Explorer buttons out of .nav-buttons-container into native
-   OS chrome (e.g., the circular "..." button), so CSS alone CANNOT put
-   all 5 buttons back into this row.
-
-   To restore the exact 5-icon bottom bar from Obsidian 1.15.x:
-   1. Go to Settings -> Interface -> Native interface -> OFF.
-   2. Fully close and reopen Obsidian.
-   3. Keep "1 remove nav.css" disabled while using this snippet.
-   4. Keep UI Tweaker enabled if you use it to show/reorder extra actions.
-
-   Revision 7 changes vs Revision 6:
-   - Scopes the shared bottom-row bar to legacy WebView mode:
-     body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
-   - Removes the hardcoded 172px width so all 5 icons fit naturally with
-     no empty white pill behind them.
-   - Removes the solid rounded card backgrounds and hides the collapsed
-     FILES chevron to match the clean transparent bottom-fade look.
-   - Adds a safe fallback when Native interface is left ON so no wide
-     empty pill floats across your folders.
-   - Scopes File Explorer wrapper resets to [data-type="file-explorer"]
-     so Search/Bookmarks tabs aren't disrupted.
+   Revision 8 fixes vs Revision 7:
+   - FIXES BROKEN SCROLLING: removes `contain: none !important` and
+     `overflow: visible !important` from the File Explorer's flex scroll
+     ancestors, and restores explicit `min-height: 0` + `overflow-y: auto`
+     + `touch-action: pan-y` on `.nav-files-container`.
+   - Adds Obsidian 1.16's new ItemView `.view-content` wrapper to the
+     flex-height + `position: static` chain inside File Explorer.
+   - Collapses `.nav-header` height to 0 (keeping `.nav-buttons-container`
+     positioned at the bottom-right via `position: absolute` against
+     `.workspace-drawer-inner`).
+   - Keeps the clean transparent bottom row + soft bottom fade matching
+     the Nov 25 screenshot, with no white card boxes and no 172px gap.
+   - Keeps the Native interface (Android 12+ / iOS) fallback guard intact.
    ===================================================================== */
 
 /* =====================================================================
-   A. LEGACY WEBVIEW MODE (Native interface = OFF)
-      Restores the exact transparent single-row 5-icon bottom toolbar.
+   A. WEBVIEW MODE (Android 11 / Native interface OFF)
+      Clean transparent single-row bottom toolbar with working scroll.
    ===================================================================== */
 
 body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view) .workspace-drawer.mod-left {
@@ -43,14 +33,20 @@ body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view) .workspace-drawe
     --file-toolbar-fade-height: calc(var(--file-toolbar-bottom) + var(--file-toolbar-height) + 28px);
 }
 
-/* Common positioning reference for both the Files label and the action icons. */
+/* Common positioning reference + bounded flex column so scrolling never locks. */
 body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
 .workspace-drawer.mod-left .workspace-drawer-inner {
     position: relative !important;
+    display: flex !important;
+    flex-direction: column !important;
+    height: 100% !important;
+    max-height: 100% !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
     padding-bottom: 0 !important;
 }
 
-/* Soft bottom fade so scrolled notes disappear smoothly behind the row. */
+/* Soft bottom fade behind FILES and icons (never intercepts touch/scroll). */
 body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
 .workspace-drawer.mod-left .workspace-drawer-inner::after {
     content: "" !important;
@@ -62,7 +58,7 @@ body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
     background: linear-gradient(
         to top,
         var(--background-primary) 0%,
-        var(--background-primary) 42%,
+        var(--background-primary) 54%,
         transparent 100%
     ) !important;
     pointer-events: none !important;
@@ -147,7 +143,7 @@ body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
     text-overflow: ellipsis !important;
 }
 
-/* Hide the up/down chevron next to FILES while collapsed (menu still opens on tap). */
+/* Hide the up/down chevron next to FILES while collapsed (tap still opens popup). */
 body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
 .workspace-drawer.mod-left .workspace-drawer-tab-options.is-collapsed
 .workspace-drawer-tab-select .workspace-drawer-active-tab-chevron,
@@ -158,7 +154,7 @@ body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
 }
 
 /* ---------------------------------------------------------------------
-   2. Expanded FILES selector popup (opens upward cleanly above the row)
+   2. Expanded FILES selector popup (opens upward above the row)
    --------------------------------------------------------------------- */
 body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
 .workspace-drawer.mod-left .workspace-drawer-tab-options.is-collapsed .workspace-drawer-tab-options-list {
@@ -242,8 +238,11 @@ body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
 }
 
 /* ---------------------------------------------------------------------
-   3. Action icons — bottom-right, auto width (supports all 5 icons)
-      Let .nav-buttons-container escape to .workspace-drawer-inner.
+   3. Preserve scroll height + let .nav-buttons-container escape cleanly
+      NOTE: Do NOT set `contain: none` or `overflow: visible` here — that
+      breaks vertical scrolling in Android 11 WebView on Obsidian 1.16.2!
+      `position: static` lets absolute children resolve against
+      `.workspace-drawer-inner` without clipping them.
    --------------------------------------------------------------------- */
 body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
 .workspace-drawer.mod-left .workspace-drawer-active-tab-container,
@@ -256,15 +255,35 @@ body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
 body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
 .workspace-drawer.mod-left .workspace-leaf-content[data-type="file-explorer"],
 body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-leaf-content[data-type="file-explorer"] > .view-content {
+    position: static !important;
+    transform: none !important;
+    flex: 1 1 0% !important;
+    min-height: 0 !important;
+    height: 100% !important;
+}
+
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-leaf-content[data-type="file-explorer"],
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-leaf-content[data-type="file-explorer"] > .view-content {
+    display: flex !important;
+    flex-direction: column !important;
+}
+
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
 .workspace-drawer.mod-left .workspace-leaf-content[data-type="file-explorer"] .nav-header {
     position: static !important;
     transform: none !important;
-    contain: none !important;
-    filter: none !important;
-    backdrop-filter: none !important;
-    overflow: visible !important;
+    flex: 0 0 auto !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
 }
 
+/* Action icon row — bottom-right, auto width so it fits whatever icons exist. */
 body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
 .workspace-drawer.mod-left .workspace-leaf-content[data-type="file-explorer"] .nav-buttons-container {
     position: absolute !important;
@@ -292,8 +311,8 @@ body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
     z-index: 1004 !important;
 }
 
-/* Remove Obsidian's tall overlay gradient attached to nav-buttons-container
-   (replaced above by a clean, shorter fade on .workspace-drawer-inner::after). */
+/* Remove Obsidian's tall overlay gradient on nav-buttons-container
+   (handled cleanly by .workspace-drawer-inner::after above). */
 body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
 .workspace-drawer.mod-left .workspace-leaf-content[data-type="file-explorer"] .nav-buttons-container::after {
     content: none !important;
@@ -311,7 +330,7 @@ body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
     display: none !important;
 }
 
-/* Size all visible icons cleanly so 5 buttons sit comfortably side-by-side. */
+/* Size visible buttons cleanly so up to 5 icons sit comfortably side-by-side. */
 body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
 .workspace-drawer.mod-left .workspace-leaf-content[data-type="file-explorer"]
 .nav-buttons-container .nav-action-button:not(.ui-tweaker-explorer-button-hidden) {
@@ -338,7 +357,7 @@ body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
     height: 23px !important;
 }
 
-/* Bottom scroll clearance for the file list. */
+/* Restore smooth touch scrolling on the File Explorer list. */
 body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
 .workspace-drawer.mod-left .workspace-drawer-active-tab-content {
     padding-bottom: 0 !important;
@@ -346,12 +365,18 @@ body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
 
 body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
 .workspace-drawer.mod-left .nav-files-container {
-    padding-bottom: calc(64px + max(var(--safe-area-inset-bottom, 0px), 8px)) !important;
+    flex: 1 1 0% !important;
+    min-height: 0 !important;
+    height: auto !important;
     overflow-y: auto !important;
-    overscroll-behavior: contain;
+    overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch !important;
+    touch-action: pan-y !important;
+    overscroll-behavior: contain !important;
+    padding-bottom: calc(68px + max(var(--safe-area-inset-bottom, 0px), 8px)) !important;
 }
 
-/* Narrow-phone fallback: tighten button spacing slightly so all 5 icons fit. */
+/* Narrow-phone fallback so 5 buttons still fit comfortably. */
 @media (max-width: 380px) {
     body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view) .workspace-drawer.mod-left {
         --file-toolbar-button-size: 34px;
@@ -361,9 +386,7 @@ body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
 }
 
 /* =====================================================================
-   B. NATIVE INTERFACE FALLBACK (Obsidian 1.16.2+ with Native interface ON)
-      Prevents the old 172px white box from floating over System/Templates.
-      Note: Core buttons live in native chrome when this mode is ON.
+   B. NATIVE INTERFACE FALLBACK (Android 12+ / iOS with Native interface ON)
    ===================================================================== */
 
 body.is-phone.has-native-chrome .workspace-drawer.mod-left .nav-buttons-container,
