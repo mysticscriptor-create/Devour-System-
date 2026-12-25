@@ -929,3 +929,15 @@
   .hud-container button.hud-trait-open { font-size: 12px !important; }
   .hud-container .hud-section { background-color: #080d10 !important; }
 }
+
+
+/* Mobile low-end performance: disable GPU-heavy blur & infinite pulses on touch devices */
+@media (pointer: coarse), (max-width: 768px) {
+  .hud-container *,
+  #devour-trait-modal-overlay *,
+  #devour-trait-modal-overlay {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    animation: none !important;
+  }
+}

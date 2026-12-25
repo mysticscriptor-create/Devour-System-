@@ -64,8 +64,8 @@ body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
     height: var(--file-toolbar-strip-height) !important;
     background: var(--background-primary) !important;
     background-image: none !important;
-    border-top: 1px solid color-mix(in srgb, var(--background-modifier-border) 60%, transparent) !important;
-    box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.08) !important;
+    border-top: 1px solid var(--background-modifier-border) !important;
+    box-shadow: 0 -1px 5px rgba(0, 0, 0, 0.08) !important;
     pointer-events: none !important;
     z-index: 20 !important;
 }

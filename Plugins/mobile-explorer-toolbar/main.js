@@ -102,6 +102,8 @@ class MobileExplorerToolbarPlugin extends Plugin {
     this._observer = null;
     this._observedContainer = null;
     this._collapseBtn = null;
+    this._lastMirrorKey = null;
+    this._lastExpandedState = null;
 
     this.registerEvent(
       this.app.workspace.on("layout-change", () => this.scheduleSync())
@@ -175,6 +177,9 @@ class MobileExplorerToolbarPlugin extends Plugin {
     document.querySelectorAll("." + DRAWER_ACTIVE_CLASS).forEach((el) => {
       el.classList.remove(DRAWER_ACTIVE_CLASS);
     });
+    this._collapseBtn = null;
+    this._lastMirrorKey = null;
+    this._lastExpandedState = null;
   }
 
   scheduleSync(delayMs = 0) {
@@ -336,6 +341,8 @@ class MobileExplorerToolbarPlugin extends Plugin {
   updateCollapseIcon(view) {
     if (!this._collapseBtn) return;
     const anyExpanded = this.hasAnyExpandedFolder(view);
+    if (this._lastExpandedState === anyExpanded) return;
+    this._lastExpandedState = anyExpanded;
     this._collapseBtn.empty();
     setIcon(this._collapseBtn, anyExpanded ? "chevrons-down-up" : "chevrons-up-down");
     const label = anyExpanded ? "Collapse all folders" : "Expand all folders";
@@ -389,24 +396,36 @@ class MobileExplorerToolbarPlugin extends Plugin {
     }
 
     let toolbar = drawerInner.querySelector("." + TOOLBAR_CLASS);
+    const mirrorSources = [];
+    if (view && view.containerEl) {
+      const buttons = view.containerEl.querySelectorAll(".nav-buttons-container .nav-action-button");
+      for (const srcBtn of buttons) {
+        if (isButtonHidden(srcBtn) || isReplacedCoreAction(srcBtn)) continue;
+        mirrorSources.push(srcBtn);
+      }
+    }
+    const mirrorKey = mirrorSources
+      .map((el) => (el.getAttribute("aria-label") || "") + "|" + (el.className || ""))
+      .join(";");
+
+    if (toolbar && this._lastMirrorKey === mirrorKey) {
+      this.updateCollapseIcon(view);
+      return;
+    }
+
     if (!toolbar) {
       toolbar = document.createElement("div");
       toolbar.className = TOOLBAR_CLASS;
       drawerInner.appendChild(toolbar);
     }
 
+    this._lastMirrorKey = mirrorKey;
+    this._lastExpandedState = null;
     toolbar.empty();
 
     // 1. Mirror any custom plugin buttons (e.g. red gear) still inside .nav-buttons-container
-    if (view && view.containerEl) {
-      const buttons = Array.from(
-        view.containerEl.querySelectorAll(".nav-buttons-container .nav-action-button")
-      );
-      for (const srcBtn of buttons) {
-        if (isButtonHidden(srcBtn)) continue;
-        if (isReplacedCoreAction(srcBtn)) continue;
-        this.createMirroredButton(toolbar, srcBtn);
-      }
+    for (const srcBtn of mirrorSources) {
+      this.createMirroredButton(toolbar, srcBtn);
     }
 
     // 2. Settings, New Note, New Folder, Collapse/Expand All (right next to "...")

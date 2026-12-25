@@ -378,16 +378,23 @@ class MobileKeyboardGuardPlugin extends Plugin {
       return;
     }
     if (this._domObserver) return;
+    this._domSyncPending = false;
     this._domObserver = new MutationObserver((mutations) => {
-      if (this._unloaded || !this.isActiveEnvironment()) return;
+      if (this._unloaded || !this.isActiveEnvironment() || this._domSyncPending) return;
       let needsSync = false;
       for (const m of mutations) {
+        if (!m.addedNodes || m.addedNodes.length === 0) continue;
         for (const node of m.addedNodes) {
           if (node.nodeType !== 1) continue;
-          if (
-            (node.classList && (node.classList.contains("cm-content") || node.classList.contains("cm-editor"))) ||
-            (node.querySelector && node.querySelector(".cm-content, .view-actions"))
-          ) {
+          const tag = node.tagName;
+          if (tag === "SPAN" || tag === "BR" || tag === "P" || tag === "LI" || tag === "SVG" || tag === "PATH" || tag === "EM" || tag === "STRONG" || tag === "CODE" || tag === "A") continue;
+          const cls = node.classList;
+          if (cls && (cls.contains("cm-content") || cls.contains("cm-editor") || cls.contains("view-actions"))) {
+            needsSync = true;
+            break;
+          }
+          if (cls && (cls.contains("cm-line") || cls.contains("nav-file") || cls.contains("nav-folder"))) continue;
+          if (node.firstElementChild && node.querySelector && node.querySelector(".cm-content, .view-actions")) {
             needsSync = true;
             break;
           }
@@ -395,8 +402,18 @@ class MobileKeyboardGuardPlugin extends Plugin {
         if (needsSync) break;
       }
       if (needsSync) {
-        this.syncAllEditors();
-        this.syncViewActionButtons();
+        this._domSyncPending = true;
+        const run = () => {
+          this._domSyncPending = false;
+          if (this._unloaded || !this.isActiveEnvironment()) return;
+          this.syncAllEditors();
+          this.syncViewActionButtons();
+        };
+        if (typeof requestAnimationFrame === "function") {
+          requestAnimationFrame(run);
+        } else {
+          setTimeout(run, 16);
+        }
       }
     });
     this._domObserver.observe(document.body, { childList: true, subtree: true });

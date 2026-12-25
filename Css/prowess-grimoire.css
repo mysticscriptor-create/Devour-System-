@@ -2298,3 +2298,15 @@
   opacity: 0.35;
   cursor: not-allowed;
 }
+
+
+/* Mobile low-end performance: disable GPU-heavy blur & infinite pulses on touch devices */
+@media (pointer: coarse), (max-width: 768px) {
+  [class*="prowess-"],
+  [class*="grimoire-"],
+  [class*="pg-"] {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    animation: none !important;
+  }
+}

@@ -108,7 +108,7 @@ body {
 /* When recursive colouring is disabled, unnumbered descendants inherit the
    nearest numbered ancestor's colour instead of becoming visually unrelated. */
 .workspace-leaf-content[data-type="file-explorer"] .nav-folder[data-foldernumber] > .nav-folder-children .nav-folder:not([data-foldernumber]) > .nav-folder-title {
-  background-color: color-mix(in srgb, rgb(var(--rff-tree-rgb)) 34%, transparent) !important;
+  background-color: rgba(var(--rff-tree-rgb), 0.34) !important;
   color: var(--rff-title-ink) !important;
   font-weight: 600;
 }
@@ -138,12 +138,12 @@ body {
 
 .workspace-leaf-content[data-type="file-explorer"] .nav-folder[data-foldernumber] > .nav-folder-title:hover,
 .workspace-leaf-content[data-type="file-explorer"] .nav-folder[data-foldernumber] .nav-file-title:hover {
-  background-color: color-mix(in srgb, rgb(var(--rff-tree-rgb)) 16%, var(--background-primary)) !important;
+  background-color: rgba(var(--rff-tree-rgb), 0.16) !important;
 }
 
 .workspace-leaf-content[data-type="file-explorer"] .nav-file-title.is-active,
 .workspace-leaf-content[data-type="file-explorer"] .nav-folder-title.is-active {
-  outline: 1px solid color-mix(in srgb, rgb(var(--rff-tree-rgb, 120, 120, 120)) 82%, var(--text-normal)) !important;
+  outline: 1px solid rgba(var(--rff-tree-rgb, 120, 120, 120), 0.82) !important;
   outline-offset: -1px;
 }
 
@@ -226,5 +226,14 @@ body {
   .workspace-leaf-content[data-type="file-explorer"] .nav-file-title,
   .workspace-leaf-content[data-type="file-explorer"] .nav-folder-title {
     padding-inline: 8px !important;
+  }
+}
+
+
+/* Low-end mobile optimization: disable row transition work during scroll/tap */
+@media (pointer: coarse) {
+  .workspace-leaf-content[data-type="file-explorer"] .nav-folder-children::before,
+  .workspace-leaf-content[data-type="file-explorer"] .nav-folder-title::before {
+    transition: none !important;
   }
 }
