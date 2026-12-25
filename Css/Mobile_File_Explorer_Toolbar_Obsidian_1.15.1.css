@@ -1,116 +1,186 @@
 /* =====================================================================
-   OBSIDIAN MOBILE FILE EXPLORER — SHARED BOTTOM ROW (REVISION 6)
-   Target: Obsidian Mobile 1.15.1 on phones
+   OBSIDIAN MOBILE FILE EXPLORER — SHARED BOTTOM ROW (REVISION 7)
+   Restores the transparent single-row bottom toolbar layout:
+   [ 📁 FILES ]   [ Plugin action ] [ New note ] [ New folder ] [ Collapse ] [ Settings ]
 
-   Intended layout:
-   [ FILES selector ] [ New note ] [ New folder ] [ Expand/collapse ] [ Settings ]
+   OBSIDIAN 1.16.2 NOTE (IMPORTANT):
+   Obsidian 1.16 introduced Native mobile interface (enabled by default
+   on Android 12+ and iOS). When Native interface is ON, Obsidian moves
+   core File Explorer buttons out of .nav-buttons-container into native
+   OS chrome (e.g., the circular "..." button), so CSS alone CANNOT put
+   all 5 buttons back into this row.
 
-   Requires UI Tweaker for selecting/reordering the four visible actions.
-   Disable previous Mobile File Explorer Toolbar snippets and
-   "1 remove nav.css" while testing this revision.
-   Keep UI Tweaker enabled.
+   To restore the exact 5-icon bottom bar from Obsidian 1.15.x:
+   1. Go to Settings -> Interface -> Native interface -> OFF.
+   2. Fully close and reopen Obsidian.
+   3. Keep "1 remove nav.css" disabled while using this snippet.
+   4. Keep UI Tweaker enabled if you use it to show/reorder extra actions.
 
-   Structural approach:
-   - Both the Files selector and action group share the same bottom anchor.
-   - Files selector expands to all width left after the four action buttons.
-   - Obsidian's tall fading nav-buttons ::after overlay is removed.
-   - The tab picker popup can expand to natural width above the bottom row.
+   Revision 7 changes vs Revision 6:
+   - Scopes the shared bottom-row bar to legacy WebView mode:
+     body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+   - Removes the hardcoded 172px width so all 5 icons fit naturally with
+     no empty white pill behind them.
+   - Removes the solid rounded card backgrounds and hides the collapsed
+     FILES chevron to match the clean transparent bottom-fade look.
+   - Adds a safe fallback when Native interface is left ON so no wide
+     empty pill floats across your folders.
+   - Scopes File Explorer wrapper resets to [data-type="file-explorer"]
+     so Search/Bookmarks tabs aren't disrupted.
    ===================================================================== */
 
-body.is-phone .workspace-drawer.mod-left {
-    --file-toolbar-edge: max(var(--safe-area-inset-left, 0px), 10px);
-    --file-toolbar-bottom: calc(max(var(--safe-area-inset-bottom, 0px), 8px) + 4px);
+/* =====================================================================
+   A. LEGACY WEBVIEW MODE (Native interface = OFF)
+      Restores the exact transparent single-row 5-icon bottom toolbar.
+   ===================================================================== */
+
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view) .workspace-drawer.mod-left {
+    --file-toolbar-edge: max(var(--safe-area-inset-left, 0px), 12px);
+    --file-toolbar-bottom: calc(max(var(--safe-area-inset-bottom, 0px), 8px) + 6px);
     --file-toolbar-button-size: 38px;
     --file-toolbar-gap: 4px;
-    /* 4 x 38px buttons + 3 x 4px gaps + 8px inner strip padding. */
-    --file-toolbar-actions-width: 172px;
-    --file-toolbar-row-gap: 8px;
+    --file-toolbar-height: 44px;
+    --file-toolbar-fade-height: calc(var(--file-toolbar-bottom) + var(--file-toolbar-height) + 28px);
 }
 
-/* The drawer inner is the common positioning reference for both controls. */
-body.is-phone .workspace-drawer.mod-left .workspace-drawer-inner {
+/* Common positioning reference for both the Files label and the action icons. */
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-drawer-inner {
     position: relative !important;
     padding-bottom: 0 !important;
 }
 
-/* Remove the top drawer header and the separate vault-profile footer.
-   This removes the vault name, word/file counts and duplicate Settings gear. */
-body.is-phone .workspace-drawer.mod-left .workspace-drawer-header,
-body.is-phone .workspace-drawer.mod-left .workspace-sidedock-vault-profile {
+/* Soft bottom fade so scrolled notes disappear smoothly behind the row. */
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-drawer-inner::after {
+    content: "" !important;
+    position: absolute !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    height: var(--file-toolbar-fade-height) !important;
+    background: linear-gradient(
+        to top,
+        var(--background-primary) 0%,
+        var(--background-primary) 42%,
+        transparent 100%
+    ) !important;
+    pointer-events: none !important;
+    z-index: 1002 !important;
+}
+
+/* Hide the top drawer header and duplicate vault-profile footer. */
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-drawer-header,
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-sidedock-vault-profile {
     display: none !important;
 }
 
 /* ---------------------------------------------------------------------
-   1. Files selector — bottom-left
+   1. FILES selector — transparent, bottom-left, no collapsed chevron
    --------------------------------------------------------------------- */
-body.is-phone .workspace-drawer.mod-left .workspace-drawer-tab-options {
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-drawer-tab-options {
     position: absolute !important;
-    inset: auto calc(var(--file-toolbar-edge) + var(--file-toolbar-actions-width) + var(--file-toolbar-row-gap)) var(--file-toolbar-bottom) var(--file-toolbar-edge) !important;
+    inset: auto auto var(--file-toolbar-bottom) var(--file-toolbar-edge) !important;
     width: auto !important;
     min-width: 0 !important;
-    max-width: none !important;
-    height: 44px !important;
-    min-height: 44px !important;
+    max-width: 46% !important;
+    height: var(--file-toolbar-height) !important;
+    min-height: var(--file-toolbar-height) !important;
     margin: 0 !important;
     padding: 0 !important;
     display: block !important;
     overflow: visible !important;
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    opacity: 1 !important;
     z-index: 1005 !important;
 }
 
-body.is-phone .workspace-drawer.mod-left .workspace-drawer-tab-select {
-    display: block !important;
-    width: 100% !important;
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-drawer-tab-select {
+    display: inline-flex !important;
+    align-items: center !important;
+    width: auto !important;
     min-width: 0 !important;
     max-width: 100% !important;
-    height: 44px !important;
-    min-height: 44px !important;
+    height: var(--file-toolbar-height) !important;
+    min-height: var(--file-toolbar-height) !important;
     margin: 0 !important;
     padding: 0 !important;
-}
-
-body.is-phone .workspace-drawer.mod-left .workspace-drawer-tab-select .workspace-tab-header-inner {
-    display: flex !important;
-    align-items: center !important;
-    justify-content: flex-start !important;
-    gap: 7px !important;
-    width: 100% !important;
-    min-width: 0 !important;
-    height: 44px !important;
-    min-height: 44px !important;
-    margin: 0 !important;
-    padding: 0 8px !important;
-    border: 0 !important;
-    border-radius: 10px !important;
     background: transparent !important;
+    background-color: transparent !important;
+    border: 0 !important;
     box-shadow: none !important;
 }
 
-body.is-phone .workspace-drawer.mod-left .workspace-drawer-tab-select .workspace-tab-header-inner-title {
-    flex: 1 1 auto !important;
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-drawer-tab-select .workspace-tab-header-inner {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 8px !important;
+    width: auto !important;
+    min-width: 0 !important;
+    height: var(--file-toolbar-height) !important;
+    min-height: var(--file-toolbar-height) !important;
+    margin: 0 !important;
+    padding: 0 6px !important;
+    border: 0 !important;
+    border-radius: 10px !important;
+    background: transparent !important;
+    background-color: transparent !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+    filter: none !important;
+}
+
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-drawer-tab-select .workspace-tab-header-inner-title {
+    flex: 0 1 auto !important;
     min-width: 0 !important;
     overflow: hidden !important;
     white-space: nowrap !important;
     text-overflow: ellipsis !important;
 }
 
+/* Hide the up/down chevron next to FILES while collapsed (menu still opens on tap). */
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-drawer-tab-options.is-collapsed
+.workspace-drawer-tab-select .workspace-drawer-active-tab-chevron,
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-drawer-tab-options.is-collapsed
+.workspace-drawer-tab-select .workspace-tab-header-inner-chevron {
+    display: none !important;
+}
+
 /* ---------------------------------------------------------------------
-   2. Expanded Files selector popup
-      The compact trigger remains confined to the left portion of the row.
-      When expanded, its tab list opens upwards and is allowed to use its
-      natural content width, bounded only by the drawer/screen width.
+   2. Expanded FILES selector popup (opens upward cleanly above the row)
    --------------------------------------------------------------------- */
-body.is-phone .workspace-drawer.mod-left .workspace-drawer-tab-options:not(.is-collapsed) {
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-drawer-tab-options.is-collapsed .workspace-drawer-tab-options-list {
+    display: none !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+}
+
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-drawer-tab-options:not(.is-collapsed) {
     z-index: 1100 !important;
     overflow: visible !important;
 }
 
-body.is-phone .workspace-drawer.mod-left .workspace-drawer-tab-options:not(.is-collapsed)::before {
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-drawer-tab-options:not(.is-collapsed)::before {
     z-index: 0 !important;
     pointer-events: none !important;
 }
 
-body.is-phone .workspace-drawer.mod-left .workspace-drawer-tab-options-list {
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-drawer-tab-options:not(.is-collapsed) .workspace-drawer-tab-options-list {
     position: absolute !important;
     left: 0 !important;
     right: auto !important;
@@ -129,14 +199,17 @@ body.is-phone .workspace-drawer.mod-left .workspace-drawer-tab-options-list {
     overflow-x: hidden !important;
     overflow-y: auto !important;
     overscroll-behavior: contain !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
     background: var(--background-primary) !important;
     border: 1px solid var(--background-modifier-border) !important;
     border-radius: 14px !important;
     box-shadow: var(--shadow-l) !important;
-    z-index: 1 !important;
+    z-index: 1101 !important;
 }
 
-body.is-phone .workspace-drawer.mod-left .workspace-drawer-tab-options-list .workspace-tab-header {
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-drawer-tab-options-list .workspace-tab-header {
     flex: 0 0 auto !important;
     width: 100% !important;
     min-width: 0 !important;
@@ -146,7 +219,8 @@ body.is-phone .workspace-drawer.mod-left .workspace-drawer-tab-options-list .wor
     margin: 0 !important;
 }
 
-body.is-phone .workspace-drawer.mod-left .workspace-drawer-tab-options-list .workspace-tab-header-inner {
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-drawer-tab-options-list .workspace-tab-header-inner {
     display: flex !important;
     width: 100% !important;
     min-width: 0 !important;
@@ -157,7 +231,8 @@ body.is-phone .workspace-drawer.mod-left .workspace-drawer-tab-options-list .wor
     white-space: nowrap !important;
 }
 
-body.is-phone .workspace-drawer.mod-left .workspace-drawer-tab-options-list .workspace-tab-header-inner-title {
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-drawer-tab-options-list .workspace-tab-header-inner-title {
     flex: 0 1 auto !important;
     min-width: 0 !important;
     max-width: 100% !important;
@@ -167,39 +242,38 @@ body.is-phone .workspace-drawer.mod-left .workspace-drawer-tab-options-list .wor
 }
 
 /* ---------------------------------------------------------------------
-   3. Let the File Explorer action group escape its old pane-level layout.
-      Absolute positioning now resolves against .workspace-drawer-inner.
+   3. Action icons — bottom-right, auto width (supports all 5 icons)
+      Let .nav-buttons-container escape to .workspace-drawer-inner.
    --------------------------------------------------------------------- */
-body.is-phone .workspace-drawer.mod-left .workspace-drawer-active-tab-container,
-body.is-phone .workspace-drawer.mod-left .workspace-drawer-tab-container,
-body.is-phone .workspace-drawer.mod-left .workspace-drawer-active-tab-content,
-body.is-phone .workspace-drawer.mod-left .workspace-leaf,
-body.is-phone .workspace-drawer.mod-left .workspace-leaf-content,
-body.is-phone .workspace-drawer.mod-left .nav-header {
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-drawer-active-tab-container,
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-drawer-tab-container,
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-drawer-active-tab-content,
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-leaf:has(.workspace-leaf-content[data-type="file-explorer"]),
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-leaf-content[data-type="file-explorer"],
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-leaf-content[data-type="file-explorer"] .nav-header {
     position: static !important;
     transform: none !important;
-}
-
-/* These wrappers must not clip the action group after it is placed in the
-   shared bottom row. The File Explorer's own list remains independently
-   scrollable below. */
-body.is-phone .workspace-drawer.mod-left .workspace-drawer-active-tab-container,
-body.is-phone .workspace-drawer.mod-left .workspace-drawer-tab-container,
-body.is-phone .workspace-drawer.mod-left .workspace-drawer-active-tab-content,
-body.is-phone .workspace-drawer.mod-left .workspace-leaf,
-body.is-phone .workspace-drawer.mod-left .workspace-leaf-content,
-body.is-phone .workspace-drawer.mod-left .nav-header {
+    contain: none !important;
+    filter: none !important;
+    backdrop-filter: none !important;
     overflow: visible !important;
 }
 
-body.is-phone .workspace-drawer.mod-left .nav-buttons-container {
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-leaf-content[data-type="file-explorer"] .nav-buttons-container {
     position: absolute !important;
     inset: auto var(--file-toolbar-edge) var(--file-toolbar-bottom) auto !important;
-    width: var(--file-toolbar-actions-width) !important;
-    min-width: var(--file-toolbar-actions-width) !important;
-    max-width: var(--file-toolbar-actions-width) !important;
-    height: 44px !important;
-    min-height: 44px !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: calc(100% - 118px) !important;
+    height: var(--file-toolbar-height) !important;
+    min-height: var(--file-toolbar-height) !important;
     display: flex !important;
     flex-direction: row !important;
     align-items: center !important;
@@ -207,20 +281,21 @@ body.is-phone .workspace-drawer.mod-left .nav-buttons-container {
     flex-wrap: nowrap !important;
     gap: var(--file-toolbar-gap) !important;
     margin: 0 !important;
-    padding: 0 4px !important;
+    padding: 0 !important;
     overflow: visible !important;
     border: 0 !important;
-    /* A compact, solid strip behind the icons only. */
-    background: var(--background-secondary) !important;
-    border-radius: 12px !important;
+    background: transparent !important;
+    border-radius: 0 !important;
     box-shadow: none !important;
     transform: none !important;
+    opacity: 1 !important;
     z-index: 1004 !important;
 }
 
-/* Obsidian paints a tall fading overlay above the nav buttons on mobile.
-   Remove that fade; the solid strip above is limited to the icon row. */
-body.is-phone .workspace-drawer.mod-left .nav-buttons-container::after {
+/* Remove Obsidian's tall overlay gradient attached to nav-buttons-container
+   (replaced above by a clean, shorter fade on .workspace-drawer-inner::after). */
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-leaf-content[data-type="file-explorer"] .nav-buttons-container::after {
     content: none !important;
     display: none !important;
     background: none !important;
@@ -228,137 +303,75 @@ body.is-phone .workspace-drawer.mod-left .nav-buttons-container::after {
     mask-image: none !important;
 }
 
-/* Preserve UI Tweaker's hidden state. Never force hidden actions back on. */
-body.is-phone .workspace-drawer.mod-left .nav-buttons-container
-.nav-action-button.ui-tweaker-explorer-button-hidden,
-body.is-phone .workspace-drawer.mod-left .nav-buttons-container
-.nav-action-button.ui-tweaker-explorer-button-hidden.ui-tweaker-explorer-button-hidden {
+/* Preserve UI Tweaker's hidden state. */
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .nav-buttons-container .nav-action-button.ui-tweaker-explorer-button-hidden,
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .nav-buttons-container .nav-action-button.ui-tweaker-explorer-button-hidden.ui-tweaker-explorer-button-hidden {
     display: none !important;
 }
 
-/* Size only visible actions; leave their existing display state untouched. */
-body.is-phone .workspace-drawer.mod-left .nav-buttons-container
-.nav-action-button:not(.ui-tweaker-explorer-button-hidden) {
+/* Size all visible icons cleanly so 5 buttons sit comfortably side-by-side. */
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-leaf-content[data-type="file-explorer"]
+.nav-buttons-container .nav-action-button:not(.ui-tweaker-explorer-button-hidden) {
     flex: 0 0 var(--file-toolbar-button-size) !important;
     width: var(--file-toolbar-button-size) !important;
     min-width: var(--file-toolbar-button-size) !important;
     max-width: var(--file-toolbar-button-size) !important;
-    height: 44px !important;
-    min-height: 44px !important;
+    height: var(--file-toolbar-height) !important;
+    min-height: var(--file-toolbar-height) !important;
     margin: 0 !important;
     padding: 0 !important;
     border: 0 !important;
     border-radius: 8px !important;
     background: transparent !important;
     box-shadow: none !important;
+    text-shadow: none !important;
+    filter: none !important;
 }
 
-body.is-phone .workspace-drawer.mod-left .nav-buttons-container .nav-action-button svg {
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-leaf-content[data-type="file-explorer"]
+.nav-buttons-container .nav-action-button svg {
     width: 23px !important;
     height: 23px !important;
 }
 
-/* ---------------------------------------------------------------------
-   3. Compact content clearance — only the height needed for the row.
-   --------------------------------------------------------------------- */
-body.is-phone .workspace-drawer.mod-left .workspace-drawer-active-tab-content {
+/* Bottom scroll clearance for the file list. */
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .workspace-drawer-active-tab-content {
     padding-bottom: 0 !important;
 }
 
-body.is-phone .workspace-drawer.mod-left .nav-files-container {
-    padding-bottom: calc(52px + max(var(--safe-area-inset-bottom, 0px), 8px)) !important;
+body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view)
+.workspace-drawer.mod-left .nav-files-container {
+    padding-bottom: calc(64px + max(var(--safe-area-inset-bottom, 0px), 8px)) !important;
     overflow-y: auto !important;
     overscroll-behavior: contain;
 }
 
-/* Keep the row minimal: no raised surfaces, shadows or decorative borders. */
-body.is-phone .workspace-drawer.mod-left .workspace-drawer-tab-select,
-body.is-phone .workspace-drawer.mod-left .workspace-drawer-tab-select .workspace-tab-header-inner,
-body.is-phone .workspace-drawer.mod-left .nav-buttons-container,
-body.is-phone .workspace-drawer.mod-left .nav-buttons-container .nav-action-button {
-    text-shadow: none !important;
-    filter: none !important;
-    box-shadow: none !important;
-}
-
-/* Do not dim either side of the combined row. */
-body.is-phone .workspace-drawer.mod-left .workspace-drawer-tab-options,
-body.is-phone .workspace-drawer.mod-left .nav-buttons-container {
-    opacity: 1 !important;
-}
-
-/* Narrow-phone fallback: reserve a little less width for the Files selector. */
-@media (max-width: 360px) {
-    body.is-phone .workspace-drawer.mod-left {
+/* Narrow-phone fallback: tighten button spacing slightly so all 5 icons fit. */
+@media (max-width: 380px) {
+    body.is-phone:not(.has-native-chrome):not(.is-sidebar-web-view) .workspace-drawer.mod-left {
         --file-toolbar-button-size: 34px;
         --file-toolbar-gap: 2px;
-        /* 4 x 34px buttons + 3 x 2px gaps + 8px inner strip padding. */
-        --file-toolbar-actions-width: 150px;
+        --file-toolbar-edge: max(var(--safe-area-inset-left, 0px), 8px);
     }
 }
 
-
 /* =====================================================================
-   REVISION 6 — FIX THE FILES SELECTOR OVERLAP AND GIVE IT A SOLID STRIP
-
-   v5 accidentally forced the tab-options popup to display even while the
-   selector was collapsed. That exposed menu items (including their icons)
-   over the bottom toolbar. The selector's own background was also explicitly
-   transparent. These rules correct those two issues without changing the
-   successful shared bottom-row positioning.
+   B. NATIVE INTERFACE FALLBACK (Obsidian 1.16.2+ with Native interface ON)
+      Prevents the old 172px white box from floating over System/Templates.
+      Note: Core buttons live in native chrome when this mode is ON.
    ===================================================================== */
 
-/* The dropdown list must be hidden while the Files selector is collapsed.
-   This prevents popup tab icons from leaking into/over the bottom row. */
-body.is-phone .workspace-drawer.mod-left
-.workspace-drawer-tab-options.is-collapsed .workspace-drawer-tab-options-list {
-    display: none !important;
-    visibility: hidden !important;
-    pointer-events: none !important;
-}
-
-/* Only display the list while the selector is actually expanded. */
-body.is-phone .workspace-drawer.mod-left
-.workspace-drawer-tab-options:not(.is-collapsed) .workspace-drawer-tab-options-list {
-    display: flex !important;
-    visibility: visible !important;
-    pointer-events: auto !important;
-}
-
-/* Keep the Files selector's own chevron inside the Files section, at its
-   right edge. It must not drift into the reserved action-button area. */
-body.is-phone .workspace-drawer.mod-left
-.workspace-drawer-tab-select .workspace-tab-header-inner .workspace-drawer-active-tab-chevron,
-body.is-phone .workspace-drawer.mod-left
-.workspace-drawer-tab-select .workspace-tab-header-inner .workspace-tab-header-inner-chevron {
-    position: static !important;
-    inset: auto !important;
-    transform: none !important;
-    flex: 0 0 auto !important;
-    margin-inline-start: auto !important;
-    margin-inline-end: 0 !important;
-    align-self: center !important;
-}
-
-/* Give the collapsed Files selector a solid strip matching the action group.
-   Keep the same treatment on the expanded trigger; the popup menu remains
-   independently styled with its own background and shadow. */
-body.is-phone .workspace-drawer.mod-left .workspace-drawer-tab-select,
-body.is-phone .workspace-drawer.mod-left
-.workspace-drawer-tab-select .workspace-tab-header-inner {
-    background: var(--background-secondary) !important;
-    background-color: var(--background-secondary) !important;
-    border-radius: 12px !important;
+body.is-phone.has-native-chrome .workspace-drawer.mod-left .nav-buttons-container,
+body.is-phone.is-sidebar-web-view .workspace-drawer.mod-left .nav-buttons-container {
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    background: transparent !important;
+    border: 0 !important;
     box-shadow: none !important;
-}
-
-/* Ensure the menu list is not clipped by the selector while expanded. */
-body.is-phone .workspace-drawer.mod-left
-.workspace-drawer-tab-options:not(.is-collapsed) {
-    overflow: visible !important;
-}
-
-body.is-phone .workspace-drawer.mod-left
-.workspace-drawer-tab-options:not(.is-collapsed) .workspace-drawer-tab-options-list {
-    z-index: 1101 !important;
 }
